@@ -4,20 +4,20 @@ Legend: `[x]` done, `[ ]` todo. Do not start a phase without the user saying "go
 
 ## Phases
 
-### NEXT, Pass A: Modules + head shield (planned Session 11, user decisions CONFIRMED, nothing built yet)
+### NEXT, Pass A: Modules + head shield (user decisions CONFIRMED; Session 13 built items 1 to 4, awaiting playtest, the rest is NOT built)
 Decisions: head-only shield with regen; typed body modules with real loot drops; body is armor; modules first, skills after (Pass B).
-- [ ] Head shield: the shield pool belongs to the head only. Hits on body blocks bypass it, hits on the head and grinding drain it first. Regen after ~4 s without damage (numbers PROPOSED, constants in `sim.js`)
-- [ ] Typed blocks: every block has a `type`: plate (starter filler, high HP), gun, rapid, missile pod, shield, core. An orb picked up becomes a block of its own type instead of a plain block
-- [ ] Stats come from the blocks: barrels = gun blocks, fire rate = rapid blocks, missiles per cast = missile pods, shield cap = shield blocks. A cut recomputes everything (replaces the loose counters `guns`, `rapid`, `missiles`, `shield` cap)
-- [ ] Real loot: a cut or dead block drops the orb of its own type (a gun block drops a gun orb), plus shards. Plates drop shards or a random orb
+- [x] Head shield (Session 13): the shield pool belongs to the head only. Hits on body blocks bypass it, hits on the head and grinding drain it first. Regen after ~4 s without damage (numbers PROPOSED, constants in `sim.js`: `SHIELD_DELAY` 80 ticks, `SHIELD_REGEN` 5 HP/s; any damage to the dragon, body hits included, restarts the timer)
+- [x] Typed blocks (Session 13): every block has a `type`: plate (starter filler, high HP), gun, rapid, missile pod, shield, core. An orb picked up becomes a block of its own type instead of a plain block. Built types: head, plate, gun, rapid, missile, shield. `core` is NOT built (see the Core item). Starter body = head + 4 plates (plate 70 HP, modules 50 HP). At the cap for its type an orb becomes a plate
+- [x] Stats come from the blocks: barrels = gun blocks, fire rate = rapid blocks, missiles per cast = missile pods, shield cap = shield blocks. A cut recomputes everything (replaces the loose counters `guns`, `rapid`, `missiles`, `shield` cap). Built as `statsOf(d)` in `sim.js`, nothing is stored. ASSUMPTION: the head carries a free base kit (1 barrel, 1 missile per cast), so gun blocks add to it (max 4) and missile pods add to it (max 2); a cut can never leave a dragon unarmed
+- [x] Real loot: a cut or dead block drops the orb of its own type (a gun block drops a gun orb), plus shards. Plates drop shards or a random orb (built: a plate or the head drops a random orb 50% of the time, `PLATE_ORB`, plus the usual shards)
 - [ ] Core block: one per dragon, mid-body. It powers skills and regen. Cut it and skills and head-shield regen go dark for ~5 s (needed by Pass B)
 - [ ] Body as armor: shots already hit the first block they touch, check that a coiled body really protects the head and keep it
 - [ ] Short = nimble: a cut dragon turns faster and has a smaller hitbox (softens the penalty)
 - [ ] Shooting depth: aim turn rate (turret turns at a limited speed) and small spread per extra barrel (5 barrels = close-range shotgun). Optional: damage falloff near the end of range
-- [ ] Render: each block type has a look (barrel on gun blocks, pod on missile blocks, glow on the core, plate plain); HUD slots read counts from the blocks
+- [ ] Render: each block type has a look (barrel on gun blocks, pod on missile blocks, glow on the core, plate plain); HUD slots read counts from the blocks. PARTLY built in Session 13: gun blocks carry a barrel, modules have a rim in their HUD color and a small icon, plates are plain, HUD slots read the blocks. Core glow NOT built
 - [ ] Bots: aim at gun blocks and the core first on Medium/Hard, head on Easy; use the coil as armor on Hard
-- [ ] Docs: GAME_DESIGN (modules table), ARCHITECTURE (block shape `{ x, y, px, py, hp, max, type }`), AI_ACTIVITY, README
-- [ ] Tests: head shield soaks head hits only, regen timing, cut recomputes stats, each module drops its own orb, core cut disables regen, bots still beat each other in order Hard > Medium > Easy
+- [ ] Docs: GAME_DESIGN (modules table), ARCHITECTURE (block shape `{ x, y, px, py, hp, max, type }`), AI_ACTIVITY, README. Done for items 1 to 4 (Session 13), the rest follows its items
+- [ ] Tests: head shield soaks head hits only, regen timing, cut recomputes stats, each module drops its own orb, core cut disables regen, bots still beat each other in order Hard > Medium > Easy. PARTLY built: `node tools/test-modules.mjs` covers everything here except the core (not built)
 Done when: where you mount a gun or shield on the body matters, and cutting a specific block hurts the owner in a specific way.
 
 ### THEN, Pass B: Skills on the E key (planned, starts only after Pass A is playtested)
@@ -97,8 +97,9 @@ Not done: tileset sprites for floor and walls. Kenney CC0 packs ARE reachable fr
 - [x] 8 missiles (`sprites/missiles/`, fixed colors, drop-in for `bulletSand3.png`): rocket, torpedo, drone, firework, spear, comet, cluster, thorn
 - [x] `sprites/manifest.json` (ids, files, which categories are tinted), `sprites/preview.html` (all sprites on one page with a color picker), `tools/gen-sprites.mjs` (regenerates everything)
 - [ ] User check: open `/assets/sprites/preview.html`, say which skins / guns / bullets to keep, cut or redo
-- [ ] NOT built, needs your "go": wiring. Proposal: `skin`, `gun`, `bullet`, `missile` ids in Settings (`localStorage`) and on the dragon in `sim.js` (cosmetic only, so the server can relay them in Phase 3), `render.js` picks the sprite set per dragon, bots get random ones. Gun/bullet choice must stay cosmetic (same range, damage, hitbox) or it becomes balance work
-- [ ] Open question for Pass A: block types (gun, rapid, missile pod, shield, core) want their own look. These barrels could become the "gun block" variants, decide before wiring
+- [x] Wiring (Session 13): `skin`, `gun`, `bullet`, `missile` ids in Settings (`localStorage`, four pickers + a preview), stored on the dragon as `d.look` (cosmetic only, `step()` never reads it, the server can relay it in Phase 3), `render.js` picks the images per dragon, bots get a random look each. Gun/bullet choice stays cosmetic (same range, damage, hitbox)
+- [ ] User playtest: skins at game size, the picker, the module rims
+- [x] Open question for Pass A, settled by reading in Session 13: the chosen gun sprite is drawn on the head and on every gun block; modules get a rim + icon over the chosen skin. Say if you want per-module skins instead
 
 ### Phase 2: Deploy static client to Vercel
 - [ ] Push to GitHub, import in Vercel (Framework: Other, Output Directory `public`)

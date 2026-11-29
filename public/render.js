@@ -1,8 +1,10 @@
 // Draws a state snapshot. Never changes the state. Dragons are squares (see docs/sketch.png).
 // Depth comes from: tinted floor pools, raised walls with a front lip and cast shadow, drop shadows
 // under dragons and orbs, two layers of drifting embers that move faster than the floor, and a vignette.
-// Dragon blocks, barrels and bullets are Kenney CC0 sprites (public/assets/sprites), tinted with the dragon's color.
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, WEAPONS, scaleOf, bulkOf } from './shared/sim.js';
+// Dragon blocks, barrels, bullets and missiles are sprites (public/assets/sprites): the Kenney hull and bullets plus our own
+// bundle. Each dragon carries a cosmetic `look` (skin, gun, bullet, missile ids, see looks.js) that picks its images.
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, WEAPONS, scaleOf, bulkOf, barrelsOf } from './shared/sim.js';
+import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
 import { drawMinimap } from './minimap.js';
@@ -42,35 +44,40 @@ for (const name of ['gun', 'rapid', 'shield', 'missile', 'bot', 'dragon']) {
   img.src = `assets/icons/${name}.svg`;       // if it fails to load, orbs keep their letter
 }
 
-// ---- sprites (Kenney Topdown Tanks CC0 for the hull and bullets, own cannon.svg, see public/assets/CREDITS.md) ----
-// All point "up" in the image. If one fails to load, the old squares / circle are drawn instead.
-const sprites = {};
-for (const [name, file] of Object.entries({
-  body: 'tankBody_sand.png', gun: 'cannon.svg', bullet: 'bulletSand1.png', missile: 'bulletSand3.png',
-})) {
-  const img = new Image();
-  img.onload = () => { sprites[name] = img; };
-  img.src = `assets/sprites/${file}`;
+// ---- sprites (see public/assets/CREDITS.md) ----
+// All point "up" in the image. Images load on first use; until one is ready (or if it fails) the old squares / circle are drawn.
+const imgs = new Map();            // path (relative to assets/sprites/) -> Image, or null while it loads or after it failed
+let onLoad = () => {};
+export const onSpriteLoad = (fn) => { onLoad = fn; };   // main.js redraws the settings preview when a new image arrives
+function img(path) {
+  if (!imgs.has(path)) {
+    const i = new Image();
+    imgs.set(path, null);
+    i.onload = () => { imgs.set(path, i); onLoad(); };
+    i.src = `assets/sprites/${path}`;
+  }
+  return imgs.get(path);
 }
 
-// A copy of a sprite multiplied by a color (the cream hull becomes the dragon's color, dark tracks stay dark).
-// Cached per sprite + color, so it is built once per dragon.
+// A copy of a sprite multiplied by a color (a pale hull becomes the dragon's color, dark parts stay dark).
+// Cached per image + color, so it is built once per dragon. SVGs are rasterized at 2x so they stay sharp when zoomed in.
 const tinted = new Map();
-function tint(name, color) {
-  const key = `${name}|${color}`;
-  const img = sprites[name];
-  if (!img) return null;
+function tint(path, color) {
+  const i = img(path);
+  if (!i) return null;
+  const key = `${path}|${color}`;
   if (!tinted.has(key)) {
+    const k = path.endsWith('.svg') ? 2 : 1;
     const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
+    c.width = i.width * k;
+    c.height = i.height * k;
     const g = c.getContext('2d');
-    g.drawImage(img, 0, 0);
+    g.drawImage(i, 0, 0, c.width, c.height);
     g.globalCompositeOperation = 'multiply';
     g.fillStyle = color;
     g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in';   // multiply also paints the transparent corners: cut them off again
-    g.drawImage(img, 0, 0);
+    g.drawImage(i, 0, 0, c.width, c.height);
     tinted.set(key, c);
   }
   return tinted.get(key);
@@ -115,12 +122,77 @@ function square(ctx, x, y, side, angle, outline = true) {
 }
 
 // An image of w x h centered at (x, y) and turned by angle (its "up" ends up pointing at angle + 90 degrees).
-function sprite(ctx, img, x, y, w, h, angle) {
+// ay = which fraction of the image height sits on (x, y), 0.5 = the middle.
+function sprite(ctx, im, x, y, w, h, angle, ay = 0.5) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.drawImage(im, -w / 2, -h * ay, w, h);
   ctx.restore();
+}
+
+// The two eyes at the front of a head at (hx, hy) looking along angle; u = pixels per world unit x dragon size.
+function eyes(ctx, hx, hy, angle, u) {
+  const fx = Math.cos(angle), fy = Math.sin(angle);
+  for (const side of [-1, 1]) {
+    const ex = hx + fx * u * 0.22 - fy * side * u * 0.22;
+    const ey = hy + fy * u * 0.22 + fx * side * u * 0.22;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(ex, ey, u * 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(ex + fx * u * 0.04, ey + fy * u * 0.04, u * 0.06, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// One block of a dragon: skin image tinted by the color (squares if it is not loaded), and the head's skin is drawn a
+// bit differently from the body's. Our own skins are 64x64 with the shape inside: the head image is drawn at the head
+// size (its eye sockets sit where eyes() draws the eyes, its crown sticks out in front) and the body image is scaled up
+// so the block fills its square. The Kenney hull is 76 x 72.
+const SKIN_BODY = 1.12;
+const HEAD_AY = 37 / 64;           // where the head shape's center sits in the head image
+function block(ctx, look, color, x, y, side, angle, head) {
+  const path = fileOf('skin', look.skin, head ? 'head' : 'body'), im = tint(path, color);
+  if (!im) square(ctx, x, y, side, angle);
+  else if (look.skin === 'classic') sprite(ctx, im, x, y, side * 76 / 72, side, angle + Math.PI / 2);
+  else if (head) sprite(ctx, im, x, y, side, side, angle + Math.PI / 2, HEAD_AY);
+  else sprite(ctx, im, x, y, side * SKIN_BODY, side * SKIN_BODY, angle + Math.PI / 2);
+}
+
+// Module blocks get a rim in the color of their HUD slot and a small icon, so you can read what each block is.
+const MODULE = { gun: '#ff6b5e', rapid: '#ffd27a', missile: '#ff9a3c', shield: '#6fd8ff' };
+function moduleMark(ctx, type, x, y, side, angle, size) {
+  if (!MODULE[type]) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.strokeStyle = MODULE[type];
+  ctx.lineWidth = Math.max(1.5, size * 0.07);
+  ctx.strokeRect(-side / 2, -side / 2, side, side);
+  ctx.restore();
+  if (type !== 'gun' && icons[type]) ctx.drawImage(icons[type], x - side * 0.3, y - side * 0.3, side * 0.6, side * 0.6);   // the gun block shows its barrel instead
+}
+
+// Settings preview: a short chain (3 blocks and the head), the gun on the head, one bullet and one missile, all pointing right.
+export function drawLookPreview(canvas, look, color) {
+  const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height, u = H * 0.62;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#10131a';
+  ctx.fillRect(0, 0, W, H);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  const y = H / 2, gap = u * SEG_SIDE * 1.15;
+  for (let i = 3; i >= 0; i--) block(ctx, look, color, W * 0.1 + gap * (3 - i) * 1.0 + (i === 0 ? u * 0.15 : 0), y, (i ? SEG_SIDE : HEAD_SIDE) * u, 0, i === 0);
+  const hx = W * 0.1 + gap * 3 + u * 0.15;
+  eyes(ctx, hx, y, 0, u);
+  const gun = img(fileOf('gun', look.gun)) || img('cannon.svg');
+  if (gun) {
+    const len = GUN_LEN * u, w = (len * gun.width) / gun.height;
+    ctx.save(); ctx.translate(hx, y); ctx.rotate(Math.PI / 2); ctx.drawImage(gun, -w / 2, -len, w, len); ctx.restore();
+  }
+  const b = tint(fileOf('bullet', look.bullet), color), m = img(fileOf('missile', look.missile));
+  if (b) sprite(ctx, b, W * 0.8, y - H * 0.2, 0.21 * u, 0.56 * u, Math.PI / 2);
+  if (m) sprite(ctx, m, W * 0.9, y + H * 0.2, 0.28 * u, 0.98 * u, Math.PI / 2);
 }
 
 // Screen pixel (CSS px, relative to the canvas) -> world position, using the camera of the last drawn frame.
@@ -315,46 +387,39 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   for (const d of Object.values(state.dragons)) {
     const k = scaleOf(d);
     const pts = d.body.map(pos);
-    const hull = tint('body', d.color);
+    const look = d.look || DEFAULT_LOOK;
     for (let i = pts.length - 1; i >= 0; i--) {         // tail first so the head ends up on top
       const angle = i === 0 ? d.angle : Math.atan2(pts[i - 1].y - pts[i].y, pts[i - 1].x - pts[i].x);
       const side = (i === 0 ? HEAD_SIDE : SEG_SIDE) * k * size;
       ctx.shadowBlur = glow && i === 0 ? size * 0.7 : 0;
       ctx.shadowColor = d.color;
       ctx.fillStyle = d.color;
-      if (hull) sprite(ctx, hull, sx(pts[i].x), sy(pts[i].y), side * 76 / 72, side, angle + Math.PI / 2);   // hull image is 76 x 72
-      else square(ctx, sx(pts[i].x), sy(pts[i].y), side, angle);
+      block(ctx, look, d.color, sx(pts[i].x), sy(pts[i].y), side, angle, i === 0);
+      ctx.shadowBlur = 0;
+      if (i) moduleMark(ctx, d.body[i].type, sx(pts[i].x), sy(pts[i].y), side, angle, size);
     }
     ctx.shadowBlur = 0;
     if (!pts.length) continue;
 
     const hx = sx(pts[0].x), hy = sy(pts[0].y);
-    const fx = Math.cos(d.angle), fy = Math.sin(d.angle);
-    for (const side of [-1, 1]) {                       // two eyes at the front of the head
-      const ex = hx + fx * size * 0.22 * k - fy * side * size * 0.22 * k;
-      const ey = hy + fy * size * 0.22 * k + fx * side * size * 0.22 * k;
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(ex, ey, size * 0.12 * k, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#000';
-      ctx.beginPath(); ctx.arc(ex + fx * size * 0.04 * k, ey + fy * size * 0.04 * k, size * 0.06 * k, 0, Math.PI * 2); ctx.fill();
-    }
+    eyes(ctx, hx, hy, d.angle, size * k);
 
     const kick = Math.max(0, d.reload - (VOLLEY_TICKS - 3)) / 3;   // recoil for about 3 ticks after a volley
-    for (let i = 0; i < Math.min(d.guns, pts.length); i++) {   // barrel i sits on block i and points at the aim, over the eyes
-      const len = GUN_LEN * k * size;
-      const img = sprites.gun;
-      const w = img ? (len * img.width) / img.height : len * 0.4;
+    const gunImg = img(fileOf('gun', look.gun)) || img('cannon.svg');
+    for (const seg of barrelsOf(d)) {                   // a barrel on the head and on every gun block, pointing at the aim, over the eyes
+      const p = pos(seg), len = GUN_LEN * k * size;
+      const w = gunImg ? (len * gunImg.width) / gunImg.height : len * 0.4;
       ctx.save();
-      ctx.translate(sx(pts[i].x), sy(pts[i].y));
+      ctx.translate(sx(p.x), sy(p.y));
       ctx.rotate(d.aim + Math.PI / 2);
       ctx.translate(0, kick * 0.14 * size * k);
-      if (img) ctx.drawImage(img, -w / 2, -len, w, len);
+      if (gunImg) ctx.drawImage(gunImg, -w / 2, -len, w, len);
       else { ctx.fillStyle = '#c8b88c'; ctx.fillRect(-w / 2, -len, w, len); }
       ctx.restore();
       ctx.fillStyle = '#2a2d36';                       // round turret cap where the barrel meets the block
       ctx.strokeStyle = d.color;
       ctx.lineWidth = Math.max(1.5, size * 0.05);
-      ctx.beginPath(); ctx.arc(sx(pts[i].x), sy(pts[i].y), size * 0.17 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), size * 0.17 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
     if (d.shield > 0) {                                 // shield: a pulsing ring, thicker with more shield HP
@@ -398,20 +463,21 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   for (const b of state.bullets) {                      // bullets draw above dragons, slid between ticks like the blocks
     const x = sx(b.px + (b.x - b.px) * alpha), y = sy(b.py + (b.y - b.py) * alpha);
     if (x < -size || y < -size || x > W + size || y > H + size) continue;
-    const color = state.dragons[b.owner]?.color ?? '#ffd27a';
+    const owner = state.dragons[b.owner], color = owner?.color ?? '#ffd27a', look = owner?.look || DEFAULT_LOOK;
     const ang = Math.atan2(b.vy, b.vx) + Math.PI / 2;
     ctx.globalAlpha = Math.min(1, b.ttl / 5);           // shots fade out over their last ticks (end of range)
     if (b.kind === 'missile') {
       ctx.shadowBlur = glow ? size * 0.9 : 0;
       ctx.shadowColor = '#ff9a3c';
-      if (sprites.missile) sprite(ctx, sprites.missile, x, y, 0.4 * size, 1.4 * size, ang);
+      const mis = img(fileOf('missile', look.missile));
+      if (mis) sprite(ctx, mis, x, y, 0.4 * size, 1.4 * size, ang);
       else { ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(x, y, 0.25 * size, 0, Math.PI * 2); ctx.fill(); }
       continue;
     }
-    const img = tint('bullet', color);
+    const shot = tint(fileOf('bullet', look.bullet), color);
     ctx.shadowBlur = glow ? size * 0.6 : 0;
     ctx.shadowColor = color;
-    if (img) sprite(ctx, img, x, y, 0.3 * size, 0.8 * size, ang);
+    if (shot) sprite(ctx, shot, x, y, 0.3 * size, 0.8 * size, ang);
     else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, BULLET_R * size, 0, Math.PI * 2); ctx.fill(); }
   }
   ctx.globalAlpha = 1;

@@ -1,10 +1,11 @@
 // Boot, screen switching and the practice game loop.
-import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, MAX_GUNS, MAX_MISSILES, MAX_SHIELD, MISSILE_CD, TICK_MS, WEAPONS } from './shared/sim.js';
+import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, statsOf, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MISSILE_CD, TICK_MS, WEAPONS } from './shared/sim.js';
 import { LEVELS, newBot, botInput } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
-import { draw, resize, toWorld } from './render.js';
+import { draw, resize, toWorld, drawLookPreview, onSpriteLoad } from './render.js';
+import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 
 const ME = 'me';
@@ -29,31 +30,47 @@ function show(name) {
 }
 
 // ---- settings screen ----
+const LOOK_KINDS = ['skin', 'gun', 'bullet', 'missile'];
+const myLook = () => cleanLook(settings);        // unknown saved ids (or a manifest that did not load) become the defaults
+const preview = () => { if (!screens.settings.hidden) drawLookPreview($('look-preview'), myLook(), settings.color); };
+onSpriteLoad(preview);                            // images load on first use: redraw when one arrives
+
 function openSettings() {
   $('set-name').value = settings.name;
   $('set-color').value = settings.color;
   $('set-glow').checked = settings.glow;
+  const look = myLook();
+  for (const kind of LOOK_KINDS) {               // fill each picker from the manifest
+    const el = $(`set-${kind}`);
+    el.replaceChildren(...itemsOf(kind).map((i) => new Option(i.name, i.id)));
+    el.value = look[kind];
+  }
   show('settings');
+  preview();
+}
+for (const kind of LOOK_KINDS) {
+  $(`set-${kind}`).addEventListener('change', (e) => { settings[kind] = e.target.value; saveSettings(settings); preview(); });
 }
 $('set-name').addEventListener('input', (e) => {
   settings.name = e.target.value.trim().slice(0, 12) || 'Player';
   saveSettings(settings);
 });
-$('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); });
+$('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); preview(); });
 $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.checked; saveSettings(settings); });
 $('btn-settings').addEventListener('click', openSettings);
 $('btn-back').addEventListener('click', () => show('menu'));
 
 // ---- practice game ----
 function spawnMe() {
-  addDragon(state, ME, settings.name, settings.color);
+  addDragon(state, ME, settings.name, settings.color, myLook());
   input.reset();                 // go straight until a key is pressed
   dead = false;
   $('dead').hidden = true;
 }
 
 function spawnBot(b, i) {
-  const d = addDragon(state, b.id, BOT_NAMES[i], BOT_COLORS[i]);
+  b.look ??= randomLook();       // each bot keeps its random look for the whole game
+  const d = addDragon(state, b.id, BOT_NAMES[i], BOT_COLORS[i], b.look);
   if (!d) return;                // no free spot right now: tick() tries again
   d.bot = b.level;
   b.wait = 0;
@@ -108,7 +125,8 @@ function tick() {
 }
 
 // Weapon slots under the HUD: icon tile, a value and a small line under it (with the weapon's range).
-// Gun = barrels, Rapid = fire rate, Shield = HP, Missile = count + cooldown.
+// All numbers are counted from the dragon's blocks (statsOf). Gun = barrels, Rapid = fire rate, Shield = head shield HP
+// (refills after a quiet moment), Missile = count + cooldown.
 function weaponBar(me) {
   const set = (id, value, sub, fill) => {
     const el = $(`w-${id}`);
@@ -116,11 +134,13 @@ function weaponBar(me) {
     el.querySelector('small').textContent = sub;
     el.style.setProperty('--fill', `${Math.round(fill * 100)}%`);
   };
-  set('gun', `${me.guns}/${MAX_GUNS}`, `barrels, range ${WEAPONS.basic.range}`, me.guns / MAX_GUNS);
-  set('rapid', `+${me.rapid * 10}%`, 'fire rate', me.rapid / 5);
-  set('shield', `${Math.ceil(me.shield)}/${MAX_SHIELD}`, 'shield HP', me.shield / MAX_SHIELD);
+  const st = statsOf(me), secs = (ticks) => (ticks * TICK_MS / 1000).toFixed(1);
+  set('gun', `${st.guns}/${MAX_GUNS}`, `barrels, range ${WEAPONS.basic.range}`, st.guns / MAX_GUNS);
+  set('rapid', `+${st.rapid * 10}%`, 'fire rate', st.rapid / MAX_RAPID);
+  const regen = st.shieldMax > 0 && me.shield < st.shieldMax;
+  set('shield', `${Math.ceil(me.shield)}/${st.shieldMax}`, !st.shieldMax ? 'no shield block' : me.sdelay > 0 && regen ? `head, refills in ${secs(me.sdelay)} s` : regen ? 'head, refilling' : 'head shield', st.shieldMax ? me.shield / st.shieldMax : 0);
   const ready = me.mcd <= 0;
-  set('missile', `x${me.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${(me.mcd * TICK_MS / 1000).toFixed(1)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
+  set('missile', `x${st.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${secs(me.mcd)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
 }
 
 function frame(now) {
@@ -146,3 +166,4 @@ $('btn-respawn').addEventListener('click', spawnMe);
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);
 window.addEventListener('resize', () => resize(canvas));
+loadLooks();                     // fetch the sprite manifest; the pickers fill when Settings opens

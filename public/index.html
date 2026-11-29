@@ -30,6 +30,12 @@
     <label>Name <input id="set-name" maxlength="12"></label>
     <label>Dragon color <input id="set-color" type="color"></label>
     <label class="check"><input id="set-glow" type="checkbox"> Glow effects</label>
+    <canvas id="look-preview" width="360" height="96"></canvas>
+    <label>Skin <select id="set-skin"></select></label>
+    <label>Gun <select id="set-gun"></select></label>
+    <label>Bullet <select id="set-bullet"></select></label>
+    <label>Missile <select id="set-missile"></select></label>
+    <p class="hint">Looks are cosmetic only: same range, damage and hitbox for everyone. Bots get random looks.</p>
     <button id="btn-back">Back</button>
   </section>
 
@@ -37,13 +43,13 @@
     <canvas id="canvas"></canvas>
     <div id="hud"></div>
     <div id="weapons">
-      <div class="slot" id="w-gun" title="Gun: barrels (orb = +1, left click fires)"><img src="assets/icons/gun.svg" alt="Gun"><span><b></b><small></small></span></div>
-      <div class="slot" id="w-rapid" title="Rapid: fire rate (orb = +10%)"><img src="assets/icons/rapid.svg" alt="Rapid"><span><b></b><small></small></span></div>
-      <div class="slot" id="w-shield" title="Shield: soaks damage before your blocks lose HP (orb = +40)"><img src="assets/icons/shield.svg" alt="Shield"><span><b></b><small></small></span></div>
-      <div class="slot" id="w-missile" title="Missile: right click, homing (orb = +1 missile per cast)"><img src="assets/icons/missile.svg" alt="Missile"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-gun" title="Gun: barrels. The head has one, every gun block adds one (left click fires)"><img src="assets/icons/gun.svg" alt="Gun"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-rapid" title="Rapid: fire rate, +10% per rapid block"><img src="assets/icons/rapid.svg" alt="Rapid"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-shield" title="Shield: covers the HEAD only (body hits bypass it), +40 per shield block, refills after 4 s without damage"><img src="assets/icons/shield.svg" alt="Shield"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-missile" title="Missile: right click, homing. The head launches one, every missile pod adds one per cast"><img src="assets/icons/missile.svg" alt="Missile"><span><b></b><small></small></span></div>
     </div>
     <button id="btn-leave">Leave</button>
-    <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles. Eat shards to level up, orbs add blocks (Gun = +1 barrel, Rapid = faster fire, Missile = +1 per cast, Shield = shield HP). Walls and the border grind you: your head slows down and loses HP while it scrapes, so steer away. Touching another dragon kills you.</p>
+    <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles. Eat shards to level up, an orb becomes a block of its own type at your tail (Gun = +1 barrel, Rapid = faster fire, Missile pod = +1 per cast, Shield = head shield); cut blocks drop their orb. Your body is armor: the shield only covers the head. Walls and the border grind you: your head slows down and loses HP while it scrapes, so steer away. Touching another dragon kills you.</p>
     <div id="dead" hidden>
       <h2>Your dragon fell</h2>
       <p>Your body scattered into pickups.</p>

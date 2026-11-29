@@ -2,13 +2,13 @@
 
 Browser multiplayer game. Slither.io camera and snake movement, but with square dragons and WASD steering. Each player is a dragon: a square head followed by a chain of square blocks. Pick any color, eat small shards to level up and grow, grab glowing orbs (gun, rapid, shield, missile), and survive on a map with walls.
 
-Status: **Phase 1 built + big map pass + Phase 5 combat (damage, cut rule, shield) + Combat pass + Damage + bots pass (wall grinding instead of instant death, shorter gun ranges, Easy / Medium / Hard bots, own cannon sprite and icons)** (solo practice on a 200x150 map with walls and depth, minimap, mouse aim with camera pan, hold-to-fire bullets from barrels mounted on the dragon, shards that level you up, death + scatter). Shots hurt dragons now, and multiplayer is next. See `docs/CHECKLIST.md`.
+Status: **Pass A items 1 to 4 (head-only shield with refill, typed body blocks, stats from the blocks, real loot) + skins wired in (Session 13), Phase 1 built + big map pass + Phase 5 combat (damage, cut rule, shield) + Combat pass + Damage + bots pass (wall grinding instead of instant death, shorter gun ranges, Easy / Medium / Hard bots, own cannon sprite and icons)** (solo practice on a 200x150 map with walls and depth, minimap, mouse aim with camera pan, hold-to-fire bullets from barrels mounted on the dragon, shards that level you up, death + scatter). Shots hurt dragons now, and multiplayer is next. See `docs/CHECKLIST.md`.
 
 No login: players are guests. Name, color and settings are saved in the browser (`localStorage`).
 
-Screens: Main menu (Practice, Easy / Medium / Hard bots, Create Room, Join Room, Settings), Settings (name, color, glow), Game.
+Screens: Main menu (Practice, Easy / Medium / Hard bots, Create Room, Join Room, Settings), Settings (name, color, glow, skin, gun, bullet, missile with a preview), Game.
 
-Sprite bundle (own, CC0, not in the game yet): 16 dragon skins, 13 gun barrels, 12 bullets, 8 missiles in `public/assets/sprites/`. Look at them with `npx serve public` and open `/assets/sprites/preview.html`. Regenerate with `node tools/gen-sprites.mjs`.
+Sprite bundle (own, CC0, pickable in Settings): 16 dragon skins, 13 gun barrels, 12 bullets, 8 missiles in `public/assets/sprites/`. Look at them with `npx serve public` and open `/assets/sprites/preview.html`. Regenerate with `node tools/gen-sprites.mjs`.
 
 ## Docs (read these first, humans and AIs)
 | File | Purpose |
@@ -44,7 +44,9 @@ npm start
 5. The multiplayer server is hosted outside Vercel (Phase 3). Set its URL in `public/config.js` (not a secret, it is public).
 
 ## Controls
-Keyboard + mouse. Works now: W A S D (or arrows) steer, the mouse aims (the camera drifts toward the cursor), hold left click to fire, hold right click for homing missiles. Eat shards to level up and get bigger, orbs add body blocks (Gun = +1 barrel up to 5, Rapid = faster fire, Missile = +1 missile per cast up to 3, Shield = shield HP), walls and the border grind you (slow, sparks, 15 HP per second, steer away), touching another dragon kills you, shots hurt (a block at 0 HP cuts your tail off) and your body scatters when you die. The minimap is in the bottom-right corner. Planned: right click casts a skill, wheel/Q cycles skills, 1/2/3 picks a card. Details in `docs/GAME_DESIGN.md`.
+Keyboard + mouse. Works now: W A S D (or arrows) steer, the mouse aims (the camera drifts toward the cursor), hold left click to fire, hold right click for homing missiles. Eat shards to level up and get bigger, an orb becomes a block of its own type at your tail (Gun = +1 barrel up to 5 with the head, Rapid = faster fire, Missile pod = +1 missile per cast up to 3, Shield = head shield, refills after 4 s without damage; body hits bypass it); a cut block drops its own orb, walls and the border grind you (slow, sparks, 15 HP per second, steer away), touching another dragon kills you, shots hurt (a block at 0 HP cuts your tail off) and your body scatters when you die. The minimap is in the bottom-right corner. Planned: right click casts a skill, wheel/Q cycles skills, 1/2/3 picks a card. Details in `docs/GAME_DESIGN.md`.
 
 ## Credits
 Orb and HUD icons, bot icon and cannon barrel: made for Dragoon, CC0. Floor emblem: game-icons.net by Lorc, CC BY 3.0. Dragon hull, barrel, bullet, missile, effect and crosshair sprites: Kenney (kenney.nl), CC0. Details in `public/assets/CREDITS.md`.
+
+Tests: `node tools/test-modules.mjs` (typed blocks, head shield, loot, bot order; no install needed).

@@ -7,7 +7,8 @@ export const TICK_MS = 50;      // 20 ticks per second
 const DT = TICK_MS / 1000;
 export const SPEED = 6;         // units per second, always moving forward
 export const HEAD_HP = 150;
-export const SEG_HP = 50;
+export const SEG_HP = 50;          // a module block (gun, rapid, missile pod, shield)
+export const PLATE_HP = 70;        // a plate: the starter filler, tougher than a module (the body is armor)
 // Drawn square sizes (render.js) and the collision circles that sit between inscribed and circumscribed.
 export const HEAD_SIDE = 0.95;
 export const SEG_SIDE = 0.7;
@@ -15,8 +16,9 @@ export const PICKUP_SIDE = 0.7;
 export const FRAG_SIDE = 0.3;
 export const HEAD_R = 0.5;
 export const SEG_R = 0.4;
-// Guns: 1 barrel at the start, +1 per Gun orb (cap MAX_GUNS). Barrel i sits on body block i and every barrel
-// fires along d.aim (world radians toward the cursor). Rapid orbs raise the fire rate.
+// Guns: the head has 1 barrel, every gun block adds one (cap MAX_GUNS barrels in all). Each barrel sits on its own block and
+// every barrel fires along d.aim (world radians toward the cursor). Rapid blocks raise the fire rate. All stats are read from
+// the blocks (statsOf), so cutting a block takes its module away.
 export const GUN_LEN = 0.85;          // drawn barrel length from the block center (render.js); bullets spawn at its tip
 export const BULLET_R = 0.15;
 export const MAX_GUNS = 5;
@@ -31,10 +33,14 @@ const ttlOf = (w) => Math.ceil(w.range / (w.speed * DT));
 export const MAX_MISSILES = 3;        // missiles per cast (the starter missile counts, each Missile orb adds one)
 export const MISSILE_CD = 120;        // ticks: 6 s between casts
 export const MAX_SHIELD = 120;
-const SHIELD_STEP = 40;               // shield HP per Shield orb. It soaks damage before any block HP does.
+const SHIELD_STEP = 40;               // shield HP per shield block (and the HP a fresh shield block gives at once)
+// The shield belongs to the HEAD: only hits on the head and wall grinding drain it. Hits on body blocks bypass it.
+// After SHIELD_DELAY ticks without any damage it refills by SHIELD_REGEN HP per second, up to 40 per shield block.
+export const SHIELD_DELAY = 80;       // ticks: 4 s without damage before the refill starts (PROPOSED)
+const SHIELD_REGEN = 5;               // HP per second (PROPOSED)
 export const VOLLEY_TICKS = 1000 / TICK_MS / 2.5;   // base fire rate: 2.5 volleys per second
 const RAPID_STEP = 0.1;               // +10% fire rate per Rapid orb
-const MAX_RAPID = 5;                  // +50%
+export const MAX_RAPID = 5;                  // +50%
 const SPACING = 0.8;            // distance between block centers
 export const START_LEN = 5;
 const TURN_MAX = 4.5;           // rad/s for a short dragon
@@ -53,7 +59,13 @@ const BULK_PER_BLOCK = 0.03;    // camera "bigness" grows 3% per block beyond th
 const KILL_FACTOR = 0.82;       // kill when head-to-block distance < this * (sum of radii): a bit forgiving
 const PICKUP_RANGE = 0.8;       // head to pickup distance that collects it (scaled with dragon size)
 const SAFE_SPAWN = 6;           // spawn at least this far from other dragons
+// Block types: 'head' (index 0), 'plate' (filler), and the four modules, which have the same names as the orbs they come
+// from: 'gun' (+1 barrel), 'rapid' (+10% fire rate), 'missile' (a missile pod, +1 per cast), 'shield' (+40 shield cap).
+// The head carries the base kit for free: 1 barrel and 1 missile per cast, so a cut can never leave a dragon unarmed.
 const TYPES = ['gun', 'rapid', 'shield', 'missile'];
+const MOD_CAP = { gun: MAX_GUNS - 1, rapid: MAX_RAPID, missile: MAX_MISSILES - 1, shield: MAX_SHIELD / SHIELD_STEP };   // blocks per type
+const PLATE_ORB = 0.5;                // chance that a plate (or the head) drops a random orb when it scatters
+const baseHp = (type) => (type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : SEG_HP);
 
 // Shards: small XP pickups with no name. More shards = higher level, more HP, more damage, bigger body.
 const FRAGS_PER_LEVEL = 10;
@@ -68,6 +80,20 @@ const randomColor = () => `hsl(${Math.floor(rand(0, 360))} 85% 60%)`;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 const turnRate = (len) => Math.max(TURN_MIN, TURN_MAX - TURN_LOSS * len);
 const hpMult = (level) => 1 + HP_PER_LEVEL * level;
+
+// Everything a dragon's modules give, counted from its blocks. Nothing is stored, so a cut recomputes it by itself.
+export function statsOf(d) {
+  const n = { gun: 0, rapid: 0, missile: 0, shield: 0 };
+  for (const b of d.body) if (b.type in n) n[b.type]++;
+  return {
+    guns: Math.min(MAX_GUNS, 1 + n.gun),                 // + the head's own barrel
+    rapid: Math.min(MAX_RAPID, n.rapid),
+    missiles: Math.min(MAX_MISSILES, 1 + n.missile),     // + the head's own launcher
+    shieldMax: Math.min(MAX_SHIELD, n.shield * SHIELD_STEP),
+  };
+}
+// The blocks that carry a barrel: the head and every gun block (at most MAX_GUNS).
+export const barrelsOf = (d) => d.body.filter((b, i) => i === 0 || b.type === 'gun').slice(0, MAX_GUNS);
 
 export const scaleOf = (d) => 1 + SCALE_PER_FRAG * Math.min(d.frags, MAX_FRAGS);
 export const damageMult = (d) => 1 + DMG_PER_LEVEL * d.level;
@@ -116,15 +142,16 @@ export function createState(w = 80, h = 60, walls = []) {
 }
 
 // body[0] is the head. px/py = position one tick ago, used by the renderer to interpolate.
-export function addDragon(s, id, name, color) {
+// look = { skin, gun, bullet, missile }: cosmetic ids for render.js only, step() never reads them.
+export function addDragon(s, id, name, color, look) {
   const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3);
   for (let tries = 0; tries < 200; tries++) {
     const x = rand(mx, s.w - mx), y = rand(my, s.h - my);
     const angle = Math.atan2(s.h / 2 - y, s.w / 2 - x);   // face the middle of the map
     const body = Array.from({ length: START_LEN }, (_, i) => {
       const bx = x - Math.cos(angle) * SPACING * i, by = y - Math.sin(angle) * SPACING * i;
-      const hp = i === 0 ? HEAD_HP : SEG_HP;
-      return { x: bx, y: by, px: bx, py: by, hp, max: hp };
+      const type = i === 0 ? 'head' : 'plate', hp = baseHp(type);   // starter body: a head and plates
+      return { x: bx, y: by, px: bx, py: by, hp, max: hp, type };
     });
     if (body.some((seg) => hitsWall(s, seg.x, seg.y, HEAD_R + 1))) continue;
     // open ground ahead too: every 3 units up to 15 in front of the head (about 2.5 s of flying)
@@ -132,7 +159,7 @@ export function addDragon(s, id, name, color) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < SAFE_SPAWN));
     if (crowded) continue;
-    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, fire: false, cast: false, reload: 0, guns: 1, rapid: 0, missiles: 1, mcd: 0, shield: 0, frags: 0, level: 0, body };
+    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, frags: 0, level: 0, look, body };
     return s.dragons[id];
   }
 }
@@ -178,6 +205,7 @@ export function step(s, inputs = {}) {
     collect(s, d);
     fire(s, id, d);
     launch(s, id, d);
+    regen(d);
   }
 }
 
@@ -240,17 +268,29 @@ function hitDragon(s, b) {
 
 // Apply a hit: damage, then the effect (a missile explodes, a bullet sparks).
 function strike(s, b, { o, seg, t }) {
-  const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = o.shield > 0;
+  const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = seg === o.body[0] && o.shield > 0;
   hurt(o, seg, b.dmg);
   const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded };
   s.events.push(e);
 }
 
-// Damage one block. The shield soaks it first. A block at 0 HP is dealt with later in the same tick (cut or death).
+// Damage one block. The shield only covers the head: it soaks head hits and grinding, body blocks take the full damage.
+// Any damage restarts the shield refill timer. A block at 0 HP is dealt with later in the same tick (cut or death).
 function hurt(d, seg, amount) {
-  const soak = Math.min(d.shield, amount);
-  d.shield -= soak;
-  seg.hp -= amount - soak;
+  d.sdelay = SHIELD_DELAY;
+  if (seg === d.body[0]) {
+    const soak = Math.min(d.shield, amount);
+    d.shield -= soak;
+    amount -= soak;
+  }
+  seg.hp -= amount;
+}
+
+// After SHIELD_DELAY quiet ticks the shield refills toward its cap (the shield blocks that are left).
+function regen(d) {
+  if (d.sdelay > 0) { d.sdelay--; return; }
+  const cap = statsOf(d).shieldMax;
+  if (d.shield < cap) d.shield = Math.min(cap, d.shield + SHIELD_REGEN * DT);
 }
 
 // Find the surface the projectile hit (bisect the last step) and report it.
@@ -276,13 +316,13 @@ function shoot(s, id, d, kind, x, y, a, extra = {}) {
     ttl: ttlOf(w), life: ttlOf(w), dmg: w.dmg * damageMult(d), ...extra });
 }
 
-// Hold fire: one bullet per barrel, from the tip of each barrel, along the aim.
+// Hold fire: one bullet per barrel (head + gun blocks), from the tip of each barrel, along the aim.
 function fire(s, id, d) {
   d.reload = Math.max(d.reload - 1, -1);                 // floor of -1 so a long pause does not store a burst
   if (!d.fire || d.reload > 0) return;
-  d.reload += VOLLEY_TICKS / (1 + RAPID_STEP * d.rapid);
+  d.reload += VOLLEY_TICKS / (1 + RAPID_STEP * statsOf(d).rapid);
   const k = scaleOf(d), cos = Math.cos(d.aim), sin = Math.sin(d.aim);
-  for (const seg of d.body.slice(0, d.guns)) {           // ponytail: a dragon shorter than its gun count just fires fewer
+  for (const seg of barrelsOf(d)) {
     const x = seg.x + cos * GUN_LEN * k, y = seg.y + sin * GUN_LEN * k;
     shoot(s, id, d, 'basic', x, y, d.aim);
     s.events.push({ t: 'muzzle', x, y, a: d.aim, c: d.color });
@@ -294,9 +334,9 @@ function launch(s, id, d) {
   d.mcd = Math.max(d.mcd - 1, 0);
   if (!d.cast || d.mcd > 0) return;
   d.mcd = MISSILE_CD;
-  const head = d.body[0], k = scaleOf(d);
-  for (let i = 0; i < d.missiles; i++) {
-    const a = d.aim + (i - (d.missiles - 1) / 2) * 0.22;
+  const head = d.body[0], k = scaleOf(d), n = statsOf(d).missiles;
+  for (let i = 0; i < n; i++) {
+    const a = d.aim + (i - (n - 1) / 2) * 0.22;
     const x = head.x + Math.cos(a) * GUN_LEN * k, y = head.y + Math.sin(a) * GUN_LEN * k;
     shoot(s, id, d, 'missile', x, y, a);
     s.events.push({ t: 'muzzle', x, y, a, c: d.color, big: true });
@@ -340,11 +380,15 @@ function isDead(d, alive) {
   });
 }
 
-// Blocks turn into pickups in the dragon's color: a random-type orb each, plus about 2 shards per block (and `bonus` more).
+// Blocks turn into pickups in the dragon's color. A module drops the orb of its own type (a gun block drops a gun orb),
+// a plate or the head drops a random orb half of the time. On top of that about 2 shards per block (and `bonus` more).
 function drop(s, d, blocks, bonus = 0) {
   const put = (x, y, type) => s.pickups.push({
     x: Math.min(Math.max(x, 0.3), s.w - 0.3), y: Math.min(Math.max(y, 0.3), s.h - 0.3), type, color: d.color });
-  for (const seg of blocks) put(seg.x, seg.y, pick(TYPES));
+  for (const seg of blocks) {
+    if (TYPES.includes(seg.type)) put(seg.x, seg.y, seg.type);
+    else if (Math.random() < PLATE_ORB) put(seg.x, seg.y, pick(TYPES));
+  }
   const shards = Math.min(120, blocks.length * 2 + bonus);
   for (let i = 0; i < shards; i++) {
     const seg = blocks[i % blocks.length];
@@ -367,6 +411,7 @@ function cutDead(s, d) {
   s.events.push({ t: 'cut', x: d.body[i].x, y: d.body[i].y, c: d.color, k: scaleOf(d) });
   drop(s, d, d.body.slice(i));
   d.body.length = i;
+  d.shield = Math.min(d.shield, statsOf(d).shieldMax);     // a cut shield block takes its HP with it
 }
 
 function collect(s, d) {
@@ -377,18 +422,17 @@ function collect(s, d) {
     s.pickups.splice(i, 1);
     s.events.push({ t: 'pickup', x: p.x, y: p.y, c: p.color, orb: p.type !== 'frag' });
     if (p.type === 'frag') { eatShard(s, d); continue; }
-    growTail(d);                                          // every orb adds a block, then its own effect
-    if (p.type === 'gun') d.guns = Math.min(MAX_GUNS, d.guns + 1);
-    if (p.type === 'rapid') d.rapid = Math.min(MAX_RAPID, d.rapid + 1);
-    if (p.type === 'missile') d.missiles = Math.min(MAX_MISSILES, d.missiles + 1);
-    if (p.type === 'shield') d.shield = Math.min(MAX_SHIELD, d.shield + SHIELD_STEP);
+    // every orb adds a block at the tail, of its own type; at the cap for that type it is only a plate (modules never exceed the caps)
+    const type = d.body.filter((b) => b.type === p.type).length < MOD_CAP[p.type] ? p.type : 'plate';
+    growTail(d, type);
+    if (type === 'shield') d.shield = Math.min(statsOf(d).shieldMax, d.shield + SHIELD_STEP);   // a fresh shield block comes charged
   }
 }
 
-// An orb adds one block at the tail.
-function growTail(d) {
-  const tail = d.body.at(-1), max = Math.round(SEG_HP * hpMult(d.level));
-  d.body.push({ x: tail.x, y: tail.y, px: tail.px, py: tail.py, hp: max, max });
+// An orb adds one block of the given type at the tail.
+function growTail(d, type) {
+  const tail = d.body.at(-1), max = Math.round(baseHp(type) * hpMult(d.level));
+  d.body.push({ x: tail.x, y: tail.y, px: tail.px, py: tail.py, hp: max, max, type });
 }
 
 // A shard is XP. Every FRAGS_PER_LEVEL shards = a level: all blocks get more max HP (and heal by the gain).
@@ -398,8 +442,8 @@ function eatShard(s, d) {
   if (level === d.level) return;
   d.level = level;
   s.events.push({ t: 'level', x: d.body[0].x, y: d.body[0].y, c: d.color });
-  d.body.forEach((seg, i) => {
-    const max = Math.round((i ? SEG_HP : HEAD_HP) * hpMult(level));
+  d.body.forEach((seg) => {
+    const max = Math.round(baseHp(seg.type) * hpMult(level));
     seg.hp += max - seg.max;
     seg.max = max;
   });

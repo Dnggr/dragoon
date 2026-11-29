@@ -10,9 +10,9 @@ Units: 1 unit is about one body-segment width.
 - The dragon always moves forward; WASD (or arrows) sets the direction it turns toward: W up, A left, S down, D right, diagonals by holding two keys, no key = keep heading. The mouse is NOT used for steering. CONFIRMED
 - Longer dragons turn slower. PROPOSED
 - Death: head HP reaches 0, or the head touches ANY OTHER dragon's body (including heads). No self-collision. Walls and the border do NOT kill: a mechanical dragon grinds along them (see Walls). CONFIRMED (user request, Session 11)
-- Collecting an orb (gun, rapid, shield, missile) adds one body block. CONFIRMED
+- Collecting an orb (gun, rapid, shield, missile) adds one body block OF ITS OWN TYPE at the tail (see Modules). CONFIRMED
 - Collecting small shards (see Shards) levels the dragon up. CONFIRMED
-- On death every segment scatters as an orb of random type, plus shards, all tinted with the dragon's color. CONFIRMED
+- On death every block scatters as pickups tinted with the dragon's color: a module drops the orb of its own type, a plate or the head a random orb half of the time, plus shards. CONFIRMED (Pass A)
 - Every part has HP. When a segment reaches 0 HP the dragon is cut there: segments behind it scatter as pickups, the front part lives. CONFIRMED
 - Head HP 0 = death. CONFIRMED
 - Goal: LONG battles, nothing overpowered. CONFIRMED
@@ -72,16 +72,33 @@ Small glowing diamonds with no name. Eating shards levels the dragon up.
 - Cap: effects stop at 100 shards (level 10, x2 size). Shards beyond that are still collected.
 - Orbs (below) are separate: they add a body block and later give weapons/shield/missiles.
 
+## Modules (Pass A, Session 13: typed blocks; numbers PROPOSED, constants in `sim.js`)
+Every block has a type. The starter dragon is a head and 4 plates. Picking up an orb adds a block of that orb's type at the tail; at the cap for its type the orb becomes a plate (the body still grows). All module stats are counted from the blocks, so cutting a block takes its module away. The head carries a free base kit (1 barrel, 1 missile per cast), so a cut can never leave a dragon unable to shoot.
+| Block | HP | What it gives | Max blocks | Look |
+|---|---|---|---|---|
+| Head | 150 | base kit: 1 barrel, 1 missile per cast; holds the shield | 1 | skin head + eyes |
+| Plate | 70 | nothing, it is the armor (starter filler, what an orb becomes at its cap) | any | plain skin |
+| Gun | 50 | +1 barrel mounted on that block (5 barrels with the head) | 4 | barrel + red rim |
+| Rapid | 50 | +10% fire rate (up to +50%) | 5 | yellow rim + icon |
+| Missile pod | 50 | +1 missile per cast (3 with the head) | 2 | orange rim + icon |
+| Shield | 50 | +40 shield cap (cap 120), a new block comes charged | 3 | blue rim + icon |
+Core block: planned (Pass A item), NOT built.
+Loot: cut or dead module blocks drop the orb of their own type, plates and the head drop a random orb 50% of the time, plus the usual shards.
+
+### Head shield (built, Session 13)
+- The shield pool belongs to the head. Hits on the head (bullets, missiles) and wall grinding drain it first; hits on body blocks bypass it completely, so the body is armor and the shield protects only the head.
+- It refills at 5 HP/s after 4 s (80 ticks) without any damage (a hit on a body block restarts the timer too), up to 40 per shield block. A cut that removes a shield block clamps the pool to the new cap.
+
 ## Orbs (4 types from the sketch, retuned)
 Square glowing cards with a letter. Random type on scatter and on the map. Each stacks up to a cap and lasts until death. In Phase 1 an orb only adds a body block.
 | # | Pickup | Effect | Cap |
 |---|---|---|---|
 | 1 | Gun | +1 barrel (every dragon starts with 1). Barrel i is mounted on body block i (block 0 is the head) and every barrel fires one bullet per volley along the cursor aim, from the tip of its barrel. Built; this replaces the earlier "small fan". | 5 barrels |
 | 2 | Rapid | +10% fire rate (built) | +50% |
-| 3 | Shield | +40 shield HP. Auto-deploys, absorbs damage before body HP. No regen by default. Built as a ring + HUD value; it absorbs nothing until damage exists. | 120 |
+| 3 | Shield | A shield block: +40 shield cap and +40 shield HP at once. Head only, refills after 4 s without damage (see Modules). | 120 |
 | 4 | Missile | Every dragon starts with 1 missile per cast; each Missile orb adds 1 (built, Combat pass). | 3 per cast |
 
-Barrels are drawn as Kenney tank-barrel sprites on the blocks (hull blocks are the tank-hull sprite tinted with the dragon's color). A dragon with fewer blocks than barrels just fires fewer bullets. Losing a barrel when its block is cut is NOT built yet (waits for the cut rule).
+Barrels are drawn on the head and on each gun block (the chosen gun sprite); blocks are the chosen skin tinted with the dragon's color. A cut that removes a gun block removes its barrel (stats come from the blocks).
 
 Why change the guns: with free aiming, "bullet 1" and "bullet 2" as two separate bullet types is redundant. Gun (width) vs Rapid (speed) gives a real choice.
 Length cap per dragon: TBD in play (every orb adds a block, so scatter can make long dragons fast).
@@ -141,6 +158,9 @@ Bots are normal dragons driven by `botInput()`, which returns the same `{ angle,
 Measured in 60 headless 1v1 duels per pairing (base kit, small arena): Hard beat Easy 92%, Hard beat Medium 83%, Medium beat Easy 68%, same level vs same level about even.
 
 ## Missile and shield rules (from user)
-- Shield has its own HP, deploys automatically, absorbs damage first. CONFIRMED
+- Shield has its own HP, deploys automatically, absorbs damage first, but only on the head (Pass A). CONFIRMED
 - Missile is homing with modest damage. CONFIRMED
 - Basic attack bullets per click = number of Gun pickups. CONFIRMED
+
+## Looks (cosmetic, built in Session 13)
+Each dragon has a skin (head + body image), a gun sprite, a bullet sprite and a missile sprite, chosen in Settings (preview included), picked at random for bots. They change nothing in play: same hitbox, range and damage. Skins are multiplied by the dragon's color. The bundle is described in `public/assets/sprites/manifest.json` (16 skins + classic, 13 guns + cannon, 12 bullets + classic, 8 missiles + classic).
