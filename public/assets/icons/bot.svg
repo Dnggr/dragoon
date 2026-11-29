@@ -1,0 +1,11 @@
+<!-- Dragoon bot icon (robot head), made for this project (CC0). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M32 19V9" fill="none"/>
+  <circle cx="32" cy="8" r="3.5"/>
+  <rect x="14" y="19" width="36" height="31" rx="9"/>
+  <rect x="7" y="29" width="7" height="11" rx="2.5"/>
+  <rect x="50" y="29" width="7" height="11" rx="2.5"/>
+  <circle cx="24.5" cy="33" r="4.2" fill="#14171f" stroke="none"/>
+  <circle cx="39.5" cy="33" r="4.2" fill="#14171f" stroke="none"/>
+  <path d="M24 43h16" fill="none" stroke-width="3"/>
+</svg>

@@ -9,7 +9,7 @@ Units: 1 unit is about one body-segment width.
 - Only the CAMERA and the SNAKE MOVEMENT are copied from slither.io. The look is not: dragons are SQUARE blocks like the sketch, not circles. CONFIRMED
 - The dragon always moves forward; WASD (or arrows) sets the direction it turns toward: W up, A left, S down, D right, diagonals by holding two keys, no key = keep heading. The mouse is NOT used for steering. CONFIRMED
 - Longer dragons turn slower. PROPOSED
-- Death: head touches a wall, the map border, or ANY OTHER dragon's body (including heads). No self-collision. CONFIRMED
+- Death: head HP reaches 0, or the head touches ANY OTHER dragon's body (including heads). No self-collision. Walls and the border do NOT kill: a mechanical dragon grinds along them (see Walls). CONFIRMED (user request, Session 11)
 - Collecting an orb (gun, rapid, shield, missile) adds one body block. CONFIRMED
 - Collecting small shards (see Shards) levels the dragon up. CONFIRMED
 - On death every segment scatters as an orb of random type, plus shards, all tinted with the dragon's color. CONFIRMED
@@ -22,7 +22,7 @@ Units: 1 unit is about one body-segment width.
 |---|---|
 | W A S D (or arrows) | Steer: the head turns toward that direction (Phase 1, built) |
 | Mouse move | Aim (crosshair cursor) and camera pan: the camera drifts 40% of the way toward the cursor (built) |
-| Left click (hold) | Basic attack, fires toward the cursor (built; bullets do not damage dragons yet) |
+| Left click (hold) | Basic attack, fires toward the cursor (built, damages other dragons) |
 | Right click (hold) | Cast Missile (built early; the skill slot / cycling arrives in Phase 6) |
 | Mouse wheel or Q | Cycle selected skill (Phase 6) |
 | 1 / 2 / 3 | Choose a card when offered (Phase 7) |
@@ -43,7 +43,7 @@ Camera follows your head and zooms out as the dragon grows (slither-style): view
 | Pickup collect range | 0.8 x dragon size |
 | Start length | 5 segments |
 | Map | 200 x 150 units (6.25x the old 80 x 60), rectangle (sketch), border kills. Data in `public/shared/map.js` |
-| Walls | rectangles `{x, y, w, h}`. Collision box = the top face plus the front lip (`WALL_LIP` 0.7, below the face). The HEAD dies on contact (circle radius 0.6 x size); body blocks are pushed out (radius 0.45 x size, no damage); bullets and missiles die on them. 50 walls, 8.7% of the area, at least 5 units between walls so a size x2 dragon fits |
+| Walls | rectangles `{x, y, w, h}`. Collision box = the top face plus the front lip (`WALL_LIP` 0.7, below the face). The HEAD is pushed out (circle radius 0.6 x size), slides along the wall, moves at 60% speed (`GRIND_SLOW`) and loses 15 HP/s (`GRIND_DPS`, shield first) while pressed in, so a 150 HP head lasts 10 s pinned head-on. The border works the same. Body blocks are pushed out (radius 0.45 x size, no damage); bullets and missiles die on them. PROPOSED numbers. 50 walls, 8.7% of the area, at least 5 units between walls so a size x2 dragon fits |
 | Spawn | random spot, at least 6 from other dragons, clear of walls, and 15 units of open ground straight ahead (about 2.5 s) |
 
 Body = chain: each block follows the one in front and is never farther than the spacing (spacing grows with size). Blocks are drawn as squares turned toward the block in front; collisions use the circles above.
@@ -60,7 +60,7 @@ Body = chain: each block follows the one in front and is never farther than the 
 | Basic bullet damage | 4 |
 | Base fire rate | 2.5 shots/s |
 | Bullet speed | 12 units/s = 0.6 units per tick. Walls are at least 3 units thick, so a per-tick wall check cannot skip one (tested: 3000 aimed shots at a 3x3 pillar, 0 leaked). Bullet radius 0.15 + body block radius 0.4 = 0.55 < 0.6, so a grazing shot could skip a block: add a swept check when damage is built. |
-| Bullet range | 24 units (basic), 36 units (missile, 9 units/s, 10 dmg, homing within 24 units, turn 0.1 rad/tick, 6 s cooldown). Table: `WEAPONS` in `sim.js` (PROPOSED) |
+| Bullet range | 15 units (basic), 26 units (missile, 9 units/s, 10 dmg, homing within 18 units, turn 0.1 rad/tick, 6 s cooldown). Short on purpose so guns cannot snipe across the screen. Table: `WEAPONS` in `sim.js` (PROPOSED, was 24 / 36) |
 | Fire rate | 2.5 volleys/s; each volley is one bullet per barrel (PROPOSED, matches the 2.5 shots/s target) |
 
 ## Shards (XP, built in Phase 1, PROPOSED numbers)
@@ -123,7 +123,22 @@ Every dragon starts with Missile. More skills come from cards. Wheel/Q cycles th
 - `aim` = world angle from your head to the cursor's world position. The sim stores it per dragon (`d.aim`) and fires along it; WASD steering is separate (`d.target`).
 - Camera pan: the view center sits `PAN = 0.4` of the way from the head toward the cursor, eased (`render.js`). Near the map border the camera clamps, and the aim still goes to the cursor's world position.
 - The crosshair is the OS cursor (CSS `cursor: url(...)`), not drawn on the canvas.
-- Bullets die on walls, the border, or after their range. They do not hurt dragons yet (Phase 5, next item).
+- Bullets die on dragons (damage), walls, the border, or after their range.
+
+## Damage and the cut rule (built, Session 11)
+- A shot hurts the first block of another dragon its last step passed through (swept test, current and previous block position). It never hurts its owner. Damage = `WEAPONS[kind].dmg x damageMult(owner)`. A missile explodes on contact.
+- Shield HP soaks damage first (shots and grinding), then the block's HP drops.
+- Block HP 0 behind the head: the dragon is cut there, that block and everything behind it scatter as orbs + shards, the front lives. Head HP 0 = death, everything scatters. Barrels are NOT removed by a cut yet.
+- Ramming another dragon is still an instant death for the rammer (head-on kills both).
+
+## Bots (built, Session 11, PROPOSED numbers in `LEVELS`, `public/shared/bot.js`)
+Bots are normal dragons driven by `botInput()`, which returns the same `{ angle, aim, fire, cast }` a player sends. They fight everyone, including each other. A dead bot respawns after 5 s.
+| Level | Bots | Reacts every | Aim error | Looks ahead for walls | Sees dragons within | Behaviour |
+|---|---|---|---|---|---|---|
+| Easy | 3 | 0.5 s | +-0.5 rad | 3 units | 14 | wanders, grabs close pickups, fires bursts through walls, does not dodge other dragons |
+| Medium | 4 | 0.2 s | +-0.2 rad | 5 | 20 | dodges walls and dragons, checks line of sight, fires missiles, flees under 30% HP, hunts when idle |
+| Hard | 5 | every tick | +-0.05 rad | 8 | 28 | all of Medium, plus leads its shots and sees the farthest |
+Measured in 60 headless 1v1 duels per pairing (base kit, small arena): Hard beat Easy 92%, Hard beat Medium 83%, Medium beat Easy 68%, same level vs same level about even.
 
 ## Missile and shield rules (from user)
 - Shield has its own HP, deploys automatically, absorbs damage first. CONFIRMED

@@ -4,6 +4,38 @@ Legend: `[x]` done, `[ ]` todo. Do not start a phase without the user saying "go
 
 ## Phases
 
+### NEXT, Pass A: Modules + head shield (planned Session 11, user decisions CONFIRMED, nothing built yet)
+Decisions: head-only shield with regen; typed body modules with real loot drops; body is armor; modules first, skills after (Pass B).
+- [ ] Head shield: the shield pool belongs to the head only. Hits on body blocks bypass it, hits on the head and grinding drain it first. Regen after ~4 s without damage (numbers PROPOSED, constants in `sim.js`)
+- [ ] Typed blocks: every block has a `type`: plate (starter filler, high HP), gun, rapid, missile pod, shield, core. An orb picked up becomes a block of its own type instead of a plain block
+- [ ] Stats come from the blocks: barrels = gun blocks, fire rate = rapid blocks, missiles per cast = missile pods, shield cap = shield blocks. A cut recomputes everything (replaces the loose counters `guns`, `rapid`, `missiles`, `shield` cap)
+- [ ] Real loot: a cut or dead block drops the orb of its own type (a gun block drops a gun orb), plus shards. Plates drop shards or a random orb
+- [ ] Core block: one per dragon, mid-body. It powers skills and regen. Cut it and skills and head-shield regen go dark for ~5 s (needed by Pass B)
+- [ ] Body as armor: shots already hit the first block they touch, check that a coiled body really protects the head and keep it
+- [ ] Short = nimble: a cut dragon turns faster and has a smaller hitbox (softens the penalty)
+- [ ] Shooting depth: aim turn rate (turret turns at a limited speed) and small spread per extra barrel (5 barrels = close-range shotgun). Optional: damage falloff near the end of range
+- [ ] Render: each block type has a look (barrel on gun blocks, pod on missile blocks, glow on the core, plate plain); HUD slots read counts from the blocks
+- [ ] Bots: aim at gun blocks and the core first on Medium/Hard, head on Easy; use the coil as armor on Hard
+- [ ] Docs: GAME_DESIGN (modules table), ARCHITECTURE (block shape `{ x, y, px, py, hp, max, type }`), AI_ACTIVITY, README
+- [ ] Tests: head shield soaks head hits only, regen timing, cut recomputes stats, each module drops its own orb, core cut disables regen, bots still beat each other in order Hard > Medium > Easy
+Done when: where you mount a gun or shield on the body matters, and cutting a specific block hurts the owner in a specific way.
+
+### THEN, Pass B: Skills on the E key (planned, starts only after Pass A is playtested)
+- [ ] `E` casts the selected skill, `Q` or the mouse wheel cycles between them (ASSUMED, tell me if you want another way to pick). Right click stays Missile. `keydown` for E and Q in `input.js`, cooldowns in the weapon HUD
+- [ ] Skills run from the core block: no core, no skills
+- [ ] Wing Boost: 1.5 s double speed, a dash and a way out of a wall (10 s cooldown)
+- [ ] Repair nanites: heals the head over ~4 s (long cooldown, no other healing exists, grind damage is permanent)
+- [ ] Fire Breath: 2 s cone, range 4, 12 dmg/s, applies Burn (9 s cooldown)
+- [ ] EMP pulse: short radius, disables enemy shields and skills for ~2 s (counter to the shield build)
+- [ ] Tail mines: drops a mine behind the dragon that damages the first enemy head or block that touches it
+- [ ] Status effects: Burn (3 dmg/s for 3 s, refreshes), EMP (disabled flag)
+- [ ] Bots: simple rules per level (boost to escape a wall or a fight, repair at low HP, EMP when a shielded target is near, breath at close range, mines when chased)
+- [ ] Effects and icons for each skill (own SVGs, CC0)
+- [ ] Docs + tests, as in Pass A
+Open question for Pass B: all 5 skills available at once, or equip a max of 2 (GAME_DESIGN currently says max 2 equipped)?
+Done when: all five skills work in a match, show cooldowns in the HUD, and bots use them.
+
+
 ### Phase 0: Plan (done)
 - [x] `.gitignore`, `README.md`, `AI_RULES.md`, all docs, sketch saved
 - [x] Q1 to Q5, QA to QF answered; user said "go"
@@ -40,13 +72,23 @@ Not done: tileset sprites for floor and walls. Kenney CC0 packs ARE reachable fr
 ### Combat pass (user request, Session 10, awaiting playtest)
 - [x] Free sprites: more Kenney CC0 (barrels 2 and 3, missile, muzzle flash, explosion, burst, smoke, fire), credited in `public/assets/CREDITS.md`
 - [x] Gun UI: weapon slots under the HUD (game-icons on light tiles: barrels, fire rate, shield HP, missile count + cooldown); barrels cycle 3 sprites, sit on a round turret cap, are drawn above the eyes and kick back after a volley
-- [x] Walls solid for the whole dragon: collision box = top face + front lip (head and bullets no longer sink into the lip); head dies at radius 0.6 (corner of its square); body blocks are pushed out of walls and the border (no damage), so the tail cannot cut a corner
+- [x] Walls solid for the whole dragon: collision box = top face + front lip (head and bullets no longer sink into the lip); body blocks are pushed out of walls and the border (no damage), so the tail cannot cut a corner. (Head rule changed in the Damage + bots pass: it grinds instead of dying.)
 - [x] Camera zoom uses shards AND length (`bulkOf`): view 32 units wide at the start, up to 96 (`MAX_VIEW`)
 - [x] "Other guns": Missile (right click, 1 to 3 homing missiles per cast, 6 s cooldown, built early from Phase 6) and Shield (+40 HP per orb, cap 120, shown as a ring + HUD). The multi-barrel Gun is checked by test (5 barrels = 5 bullets per volley)
-- [x] Ranges: basic 24 units, missile 36 units (`WEAPONS` in `sim.js`); a faint dashed line + ring shows the basic range along the aim; shots fade and fizzle at the end
+- [x] Ranges: `WEAPONS` in `sim.js` (retuned in the Damage + bots pass to basic 15, missile 26); a faint dashed line + ring shows the basic range along the aim; shots fade and fizzle at the end
 - [x] Effects (`public/effects.js`, fed by `state.events`): muzzle flash, wall hit (flash, sparks, dust, scorch mark), fizzle, missile explosion with fire/smoke trail, dragon death explosion with debris, pickup / level-up rings, sparks when a body block scrapes a wall
 - [ ] User playtest in a real browser: gun slot look, effect amount and speed, zoom curve (`ZOOM_PER_SIZE`, `BULK_PER_BLOCK`), wall feel
-- [ ] Shield absorbs damage and bullets/missiles hurt dragons (still waits for the damage + cut rule in Phase 5)
+- [x] Shield absorbs damage and bullets/missiles hurt dragons (done in the Damage + bots pass)
+
+### Damage + bots pass (user request, Session 11, awaiting playtest)
+- [x] Own sprites and icons (CC0, made for Dragoon): `icons/{gun,rapid,shield,missile,bot}.svg` (white glyph, dark outline, works on orb cards and dark HUD) and `sprites/cannon.svg` (gunmetal barrel replaces the sand tank barrels)
+- [x] Gun UI: weapon slots restyled (tinted tile per weapon, value + small line with range, fill bar), head HP bar in the HUD, HP bar + shield bar over every dragon, cannon barrels on the dragon
+- [x] Wall grinding: head is pushed out of walls and the border, slows to 60%, loses 15 HP/s while pressed in (`GRIND_DPS`, `GRIND_SLOW`), sparks. Body blocks still take no damage. Ramming another dragon still kills
+- [x] Damage system: shots hurt other dragons (swept hit test, shield first), cut rule (a block at 0 HP scatters itself and everything behind it), head HP 0 = death
+- [x] Ranges shortened: basic 24 -> 15, missile 36 -> 26 (seek 24 -> 18)
+- [x] Bots (`public/shared/bot.js`): Easy (3 bots), Medium (4), Hard (5). Menu buttons start a practice game with them. Dead bots respawn after 5 s
+- [ ] User playtest: grind damage and slowdown, range feel, bot difficulty (all numbers are constants in `sim.js` / `LEVELS` in `bot.js`)
+- [ ] Not built: losing a barrel when its block is cut, damage-taken screen feedback, bot kill counter
 
 ### Phase 2: Deploy static client to Vercel
 - [ ] Push to GitHub, import in Vercel (Framework: Other, Output Directory `public`)
@@ -72,13 +114,13 @@ Done when: dragons and bullets collide with walls.
 - [x] Camera pans toward the cursor (user request, 40% of the way, eased)
 - [x] Left click hold = basic attack toward the cursor; bullets as sprites, per-tick wall check. `damageMult(d)` is stored on each bullet (`dmg`) but NOT applied to dragons yet
 - [x] Guns are visible barrel sprites mounted on body blocks (user request, replaces the fan: barrel i on block i, all fire along the aim)
-- [ ] Damage segments; cut rule (rear scatters); head HP 0 = death (bullets fly through dragons until this is built; needs a swept check, see GAME_DESIGN)
+- [x] Damage segments; cut rule (rear scatters); head HP 0 = death (built in the Damage + bots pass, with a swept hit test)
 - [x] Pickups: Gun (+1 barrel, cap 5), Rapid (+10% fire rate, cap +50%); glow rendering respects the setting
 - [ ] User playtest: aim feel, camera pan strength (`PAN` in `render.js`), fire rate, barrel and hull sprites
-- [ ] Shield pickup: auto-deploy, shield HP absorbs first
+- [x] Shield pickup: auto-deploy, shield HP absorbs first (built)
 Done when: a 1v1 with base kit lasts about 40 s and feels fair.
 
-### Phase 6: Right-click skills
+### Phase 6: Right-click skills (SUPERSEDED by Pass B above: skills go on E, right click stays Missile)
 - [ ] Skill slot + cooldown + wheel/Q cycle, `contextmenu` blocked
 - [ ] Homing Missile (+ Missile pickup adds missiles per cast)
 - [ ] Fire Breath + Burn, Wing Boost
@@ -109,11 +151,10 @@ Done when: a full match can be played start to finish.
 - Touch controls for phones (virtual joystick)
 - Sound effects via Web Audio + mute setting
 - Rebindable keys in Settings
-- Bots / training dummy for solo combat testing
 - Auto-reconnect to the same room
 - Client-side prediction / lag compensation
 - Map editor / multiple maps
 - Pixel tileset for floor and walls (Kenney CC0 packs: kenney.nl is not reachable from the build sandbox, but the GitHub mirror `shorepine/kenney` is, see `public/assets/CREDITS.md`)
-- Losing a gun when its block is cut (barrels are mounted on blocks now; waits for the cut rule)
+- Losing a gun when its block is cut (barrels are mounted on blocks; the cut rule exists now but a cut dragon keeps its gun count, extra barrels just stay idle until it regrows)
 - Explosion / smoke / hit sprites (Kenney Explosion Pack, Smoke Particles, Particle Pack are in the same mirror)
 - Fun twists to brainstorm for Phase 8 (arena shrinking, chain-reaction missiles)

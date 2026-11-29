@@ -1,0 +1,17 @@
+<!-- Dragoon cannon barrel sprite (top view, muzzle up), made for this project (CC0). Drawn from the block center to the muzzle by render.js. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120" viewBox="0 0 30 60">
+  <defs>
+    <linearGradient id="m" x1="0" x2="1">
+      <stop offset="0" stop-color="#6a7389"/><stop offset=".35" stop-color="#eef1f8"/><stop offset=".7" stop-color="#aab3c8"/><stop offset="1" stop-color="#58617a"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(3 0)">
+  <rect x="3" y="44" width="18" height="16" rx="3" fill="#3a4152" stroke="#14171f" stroke-width="1"/>
+  <rect x="6.5" y="9" width="11" height="38" fill="url(#m)" stroke="#14171f" stroke-width="1"/>
+  <rect x="4.5" y="22" width="15" height="3" rx="1" fill="#4a5266" stroke="#14171f" stroke-width=".8"/>
+  <rect x="4.5" y="33" width="15" height="3" rx="1" fill="#4a5266" stroke="#14171f" stroke-width=".8"/>
+  <rect x="2" y="1" width="20" height="13" rx="2.5" fill="url(#m)" stroke="#14171f" stroke-width="1"/>
+  <path d="M5 5.5h14M5 9.5h14" stroke="#14171f" stroke-width="1.2" opacity=".55"/>
+  <ellipse cx="12" cy="1.8" rx="4.2" ry="1.3" fill="#14171f"/>
+  </g>
+</svg>

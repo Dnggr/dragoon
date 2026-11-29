@@ -1,5 +1,6 @@
 // Boot, screen switching and the practice game loop.
-import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, MAX_GUNS, MAX_MISSILES, MAX_SHIELD, MISSILE_CD, TICK_MS } from './shared/sim.js';
+import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, MAX_GUNS, MAX_MISSILES, MAX_SHIELD, MISSILE_CD, TICK_MS, WEAPONS } from './shared/sim.js';
+import { LEVELS, newBot, botInput } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
@@ -10,6 +11,9 @@ const ME = 'me';
 // Same pickup density as the old 80 x 60 map (30 orbs and 120 shards there), scaled to the map area.
 const PRACTICE_ORBS = Math.round(MAP.w * MAP.h / 160);
 const PRACTICE_SHARDS = Math.round(MAP.w * MAP.h / 40);
+const BOT_NAMES = ['Cog', 'Rivet', 'Gear', 'Piston', 'Bolt'];
+const BOT_COLORS = ['#4da3ff', '#7be26b', '#ffb33d', '#c57bff', '#ff6bd0'];
+const BOT_RESPAWN = 100;       // ticks (5 s) a dead bot waits before it comes back
 const $ = (id) => document.getElementById(id);
 const screens = { menu: $('menu'), settings: $('settings'), game: $('game') };
 const canvas = $('canvas');
@@ -18,6 +22,7 @@ const settings = loadSettings();
 const input = createInput(() => !screens.game.hidden);
 
 let state, dead, last, acc, raf;
+let bots = [];                 // { id, ai, level, wait } for each bot of the current practice game
 
 function show(name) {
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
@@ -47,12 +52,22 @@ function spawnMe() {
   $('dead').hidden = true;
 }
 
-function startPractice() {
+function spawnBot(b, i) {
+  const d = addDragon(state, b.id, BOT_NAMES[i], BOT_COLORS[i]);
+  if (!d) return;                // no free spot right now: tick() tries again
+  d.bot = b.level;
+  b.wait = 0;
+}
+
+// level = 'easy' | 'medium' | 'hard' for a game with bots, nothing for solo practice.
+function startPractice(level) {
   state = createState(MAP.w, MAP.h, MAP.walls);
+  bots = level ? Array.from({ length: LEVELS[level].count }, (_, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 })) : [];
   clearFx();
   show('game');
   resize(canvas);
   spawnMe();
+  bots.forEach(spawnBot);
   last = performance.now();
   acc = 0;
   cancelAnimationFrame(raf);
@@ -78,7 +93,13 @@ function tick() {
   const shards = state.pickups.filter((p) => p.type === 'frag').length;
   for (let i = PRACTICE_SHARDS - shards; i > 0; i--) spawnPickup(state, 'frag');
   for (let i = PRACTICE_ORBS - (state.pickups.length - shards); i > 0; i--) spawnPickup(state);
-  step(state, { [ME]: { angle: input.angle(), aim: aimAngle(state.dragons[ME]), fire: input.firing(), cast: input.casting() } });
+  const inputs = { [ME]: { angle: input.angle(), aim: aimAngle(state.dragons[ME]), fire: input.firing(), cast: input.casting() } };
+  bots.forEach((b, i) => {       // a dead bot comes back after BOT_RESPAWN ticks
+    const d = state.dragons[b.id];
+    if (!d || (!d.alive && ++b.wait > BOT_RESPAWN)) spawnBot(b, i);
+    if (state.dragons[b.id]?.alive) inputs[b.id] = botInput(state, b.id, b.ai);
+  });
+  step(state, inputs);
   addEvents(state.events);
   if (!state.dragons[ME].alive) {
     dead = true;
@@ -86,17 +107,20 @@ function tick() {
   }
 }
 
-// Weapon slots under the HUD: icon tile + value. Gun = barrels, Rapid = fire rate, Shield = HP, Missile = count + cooldown.
+// Weapon slots under the HUD: icon tile, a value and a small line under it (with the weapon's range).
+// Gun = barrels, Rapid = fire rate, Shield = HP, Missile = count + cooldown.
 function weaponBar(me) {
-  const set = (id, text, fill) => {
-    $(`w-${id}`).querySelector('b').textContent = text;
-    $(`w-${id}`).style.setProperty('--fill', `${Math.round(fill * 100)}%`);
+  const set = (id, value, sub, fill) => {
+    const el = $(`w-${id}`);
+    el.querySelector('b').textContent = value;
+    el.querySelector('small').textContent = sub;
+    el.style.setProperty('--fill', `${Math.round(fill * 100)}%`);
   };
-  set('gun', `${me.guns}/${MAX_GUNS}`, me.guns / MAX_GUNS);
-  set('rapid', `+${me.rapid * 10}%`, me.rapid / 5);
-  set('shield', `${me.shield}/${MAX_SHIELD}`, me.shield / MAX_SHIELD);
+  set('gun', `${me.guns}/${MAX_GUNS}`, `barrels, range ${WEAPONS.basic.range}`, me.guns / MAX_GUNS);
+  set('rapid', `+${me.rapid * 10}%`, 'fire rate', me.rapid / 5);
+  set('shield', `${Math.ceil(me.shield)}/${MAX_SHIELD}`, 'shield HP', me.shield / MAX_SHIELD);
   const ready = me.mcd <= 0;
-  set('missile', `x${me.missiles}/${MAX_MISSILES} ${ready ? 'ready' : (me.mcd * TICK_MS / 1000).toFixed(1) + 's'}`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
+  set('missile', `x${me.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${(me.mcd * TICK_MS / 1000).toFixed(1)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
 }
 
 function frame(now) {
@@ -106,14 +130,18 @@ function frame(now) {
   if (dead) acc = 0;
   draw(ctx, canvas, state, ME, acc / TICK_MS, settings.glow, input.mouse());
   const me = state.dragons[ME];
+  const hpFrac = me.alive ? Math.max(0, me.body[0].hp / me.body[0].max) : 0;
+  $('hud').style.setProperty('--hp', `${Math.round(hpFrac * 100)}%`);
+  $('hud').style.setProperty('--hpc', hpFrac > 0.5 ? '#5be08a' : hpFrac > 0.25 ? '#ffd24a' : '#ff5a4a');
   $('hud').textContent = me.alive
-    ? `HP ${me.body[0].hp}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}`
+    ? `HP ${Math.ceil(me.body[0].hp)}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}`
     : 'Dead';
   weaponBar(me);
   raf = requestAnimationFrame(frame);
 }
 
-$('btn-practice').addEventListener('click', startPractice);
+$('btn-practice').addEventListener('click', () => startPractice());
+document.querySelectorAll('.btn-bots').forEach((el) => el.addEventListener('click', () => startPractice(el.dataset.level)));
 $('btn-respawn').addEventListener('click', spawnMe);
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);

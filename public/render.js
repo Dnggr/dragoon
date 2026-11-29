@@ -2,7 +2,7 @@
 // Depth comes from: tinted floor pools, raised walls with a front lip and cast shadow, drop shadows
 // under dragons and orbs, two layers of drifting embers that move faster than the floor, and a vignette.
 // Dragon blocks, barrels and bullets are Kenney CC0 sprites (public/assets/sprites), tinted with the dragon's color.
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, WEAPONS, scaleOf, bulkOf } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, WEAPONS, scaleOf, bulkOf } from './shared/sim.js';
 import { updateFx, drawFx } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
 import { drawMinimap } from './minimap.js';
@@ -21,10 +21,10 @@ let lastBulk = 1;
 const pan = { x: 0, y: 0 };        // current camera offset toward the cursor, in world units (eases toward its target)
 const lastView = { camX: 0, camY: 0, size: 40 };   // camera of the last drawn frame, for toWorld
 
-// ---- icons (game-icons.net, CC BY 3.0, see public/assets/CREDITS.md) ----
+// ---- icons (own SVGs for orbs, HUD and bots; the floor emblem is game-icons.net CC BY 3.0, see public/assets/CREDITS.md) ----
 // Each SVG is drawn once into a small canvas so drawing it every frame stays cheap.
 const icons = {};
-for (const name of ['gun', 'rapid', 'shield', 'missile', 'dragon']) {
+for (const name of ['gun', 'rapid', 'shield', 'missile', 'bot', 'dragon']) {
   const img = new Image();
   img.onload = () => {
     const px = name === 'dragon' ? 512 : 64;
@@ -42,12 +42,11 @@ for (const name of ['gun', 'rapid', 'shield', 'missile', 'dragon']) {
   img.src = `assets/icons/${name}.svg`;       // if it fails to load, orbs keep their letter
 }
 
-// ---- sprites (Kenney Topdown Tanks, CC0, see public/assets/CREDITS.md) ----
+// ---- sprites (Kenney Topdown Tanks CC0 for the hull and bullets, own cannon.svg, see public/assets/CREDITS.md) ----
 // All point "up" in the image. If one fails to load, the old squares / circle are drawn instead.
 const sprites = {};
 for (const [name, file] of Object.entries({
-  body: 'tankBody_sand.png', gun: 'tankSand_barrel1.png', gun2: 'tankSand_barrel2.png', gun3: 'tankSand_barrel3.png',
-  bullet: 'bulletSand1.png', missile: 'bulletSand3.png',
+  body: 'tankBody_sand.png', gun: 'cannon.svg', bullet: 'bulletSand1.png', missile: 'bulletSand3.png',
 })) {
   const img = new Image();
   img.onload = () => { sprites[name] = img; };
@@ -343,7 +342,7 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     const kick = Math.max(0, d.reload - (VOLLEY_TICKS - 3)) / 3;   // recoil for about 3 ticks after a volley
     for (let i = 0; i < Math.min(d.guns, pts.length); i++) {   // barrel i sits on block i and points at the aim, over the eyes
       const len = GUN_LEN * k * size;
-      const img = [sprites.gun, sprites.gun2, sprites.gun3][i % 3];
+      const img = sprites.gun;
       const w = img ? (len * img.width) / img.height : len * 0.4;
       ctx.save();
       ctx.translate(sx(pts[i].x), sy(pts[i].y));
@@ -379,9 +378,21 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
       ctx.beginPath(); ctx.arc(sx(ex), sy(ey), size * 0.35, 0, Math.PI * 2); ctx.stroke();
     }
 
+    // above the head: HP bar (shield bar under it), then the name (bots get a small robot icon)
+    const head = d.body[0], top = hy - size * 0.62 * k, bw = size * 1.5 * k, bh = Math.max(3, size * 0.1), frac = Math.max(0, head.hp / head.max);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(hx - bw / 2 - 1, top - bh - 1, bw + 2, bh + (d.shield > 0 ? bh * 0.6 : 0) + 2);
+    ctx.fillStyle = frac > 0.5 ? '#5be08a' : frac > 0.25 ? '#ffd24a' : '#ff5a4a';
+    ctx.fillRect(hx - bw / 2, top - bh, bw * frac, bh);
+    if (d.shield > 0) { ctx.fillStyle = '#6fd8ff'; ctx.fillRect(hx - bw / 2, top, bw * Math.min(1, d.shield / MAX_SHIELD), bh * 0.6); }
     ctx.fillStyle = '#fff';
     ctx.font = `${Math.max(11, size * 0.35)}px sans-serif`;
-    ctx.fillText(d.name, hx, hy - size * 0.9 * k);
+    const ny = top - bh - Math.max(8, size * 0.28);
+    ctx.fillText(d.name, hx, ny);
+    if (d.bot && icons.bot) {
+      const is = Math.max(14, size * 0.42);
+      ctx.drawImage(icons.bot, hx - ctx.measureText(d.name).width / 2 - is - 3, ny - is / 2, is, is);
+    }
   }
 
   for (const b of state.bullets) {                      // bullets draw above dragons, slid between ticks like the blocks

@@ -29,7 +29,7 @@ dragoon/
     CHECKLIST.md  ARCHITECTURE.md  AI_ACTIVITY.md  GAME_DESIGN.md  sketch.png
   public/                 <- deployed to Vercel
     index.html  style.css  config.js (Phase 3)
-    assets/               <- icons/*.svg (game-icons.net, CC BY 3.0), sprites/*.png (Kenney, CC0), CREDITS.md
+    assets/               <- icons/*.svg (own CC0 icons; dragon.svg is game-icons.net CC BY 3.0), sprites/ (own cannon.svg, Kenney PNGs CC0), CREDITS.md
     main.js               <- boot, screen switching, game loop, HUD
     settings.js           <- localStorage (name, color, glow)
     input.js              <- WASD/arrows -> steering angle; mouse position + held left button (right click in Phase 6)
@@ -39,6 +39,7 @@ dragoon/
     net.js                <- WebSocket client (Phase 3)
     shared/
       sim.js              <- pure step(state, inputs), constants at top
+      bot.js              <- bots: botInput(state, id, bot) -> { angle, aim, fire, cast }, LEVELS table (pure)
       map.js              <- map data: size, wall rects, floor zones, emblem (no logic)
   server/                 <- Phase 3
     server.js             <- ws server, rooms, tick loop (imports ../public/shared/sim.js)
@@ -57,7 +58,7 @@ dragoon/
 ## Simulation model (CONFIRMED: slither-style; numbers PROPOSED)
 - Fixed tick, 20/s. Positions are floats in world units. Dragons always move forward at SPEED; the head turns toward `target` at a limited turn rate (shorter = faster).
 - Body is a chain of circles: each segment is pulled toward the one in front, never farther than SPACING. No path history needed. A new segment appears at the tail.
-- Collision: circle distance checks (radii scale with dragon size), O(dragons x blocks) per tick, fine for 2 to 4 players. Head vs another dragon's block < 0.82 x sum of radii = death; head vs wall rect or border = death. No self-collision.
+- Collision: circle distance checks (radii scale with dragon size), O(dragons x blocks) per tick, fine for 2 to 4 players. Head vs another dragon's block < 0.82 x sum of radii = death; head vs wall rect or border = grind (pushed out, slowed, chipped; see Damage and Wall grinding below). No self-collision.
 - Look: dragons, orbs and shards are drawn as squares (rotated along the chain), as in the sketch. Collision stays circles because they are simpler and fair.
 - Shards: `d.frags` counts eaten shards; `level = floor(frags/10)`; `scaleOf(d) = 1 + 0.01 * frags` (capped at 100). Level-up raises every block's max HP and heals by the gain.
 - Death of several dragons in one tick is decided before any scatter, so head-on hits kill both.
@@ -73,6 +74,11 @@ dragoon/
 - Camera pan: after the zoom, the camera center is `head + pan`, where `pan` eases toward `PAN (0.4) x (cursor - screen center) / pixels per unit`. `toWorld` inverts the final, clamped camera, so aim stays exact at the map edge.
 - Sprites: `tankBody_sand.png` (hull), `tankSand_barrel1.png` (barrel), `bulletSand1.png` (bullet), `crosshair_white_large.png` (cursor), all Kenney CC0. Hull and bullet are multiplied by the dragon's color into a cached canvas (`tint()` in `render.js`); the barrel stays sand colored so it reads on any color. A sprite that fails to load falls back to the old squares / a plain barrel / a circle.
 
+- Damage (Session 11): `moveBullets` first tests each bullet against every other dragon's blocks (`hitDragon`: closest point on the bullet's last step to the block's current and previous position, so fast shots cannot skip a block), then walls. `hurt(d, seg, amount)` takes the shield first. After the deaths are decided, `cutDead` cuts any dragon with a block at 0 HP behind the head and `drop` scatters the cut part (`scatter` uses the same `drop`). `isDead` = head HP <= 0 or head touching another dragon.
+- Wall grinding (Session 11): `moveDragon` moves the head (60% speed while `d.grind`), then `pushOut`s it with radius `HEAD_WALL_R x size`. A push of more than 0.01 sets `d.grind`, costs `GRIND_DPS x DT` HP through `hurt` and emits a `grind` event. Walls and the border no longer kill.
+- Bots (Session 11): `bot.js` is pure. `newBot(level)` returns the bot's memory, `botInput(s, id, bot)` decides every `think` ticks (it repeats the last input in between) and returns a normal input object. It picks a goal (foe: close in, then circle at 60% of the shot range; else nearest pickup; else hunt or wander), then `freeHeading` tries the wanted heading and 0.35 rad steps either side until the path ahead is free of walls (and, for Medium/Hard, other dragons' blocks). `main.js` owns the bot list, spawns them, respawns them after 100 ticks and passes their inputs to `step()`; a bot dragon has `d.bot = level` so `render.js` draws a robot icon by its name. The server will do the same in Phase 3.
+- Events added: `hit` (bullet hit, `shield` flag), `grind` (head on a wall), `cut` (chain cut). A missile hit is a `boom`.
+
 ## State shape (CONFIRMED structure, PROPOSED numbers)
 ```js
 state = {
@@ -84,14 +90,15 @@ state = {
           frags: 0, level: 0,              // shards eaten, level (10 shards each)
           body: [{ x, y, px, py, hp, max }], // body[0] is the head; px/py = one tick ago
           aim, fire, reload,               // radians toward the cursor, trigger held, ticks until the next volley (built)
-          guns: 1, rapid: 0, shield: 0,    // built: barrels, fire rate, shield HP (ring only, absorbs nothing yet)
+          guns: 1, rapid: 0, shield: 0,    // built: barrels, fire rate, shield HP (soaks damage first)
+          grind: false, bot: 'easy'|'medium'|'hard'|undefined,   // built: head pressed into a wall last tick, bot level
           cast: false, missiles: 1, mcd: 0, // built: right click held, missiles per cast, cooldown ticks
           skills: ['missile'], sel: 0, cd: { missile: 0 },   // Phase 6+
           perks: {}, status: { burn: 0, slow: 0 },           // Phase 7+
           pickups: 0, cardAt: 6, offer: null }
   },
   pickups: [{ x, y, type, color }],        // 'gun'|'rapid'|'shield'|'missile'
-  bullets: [{ x, y, px, py, vx, vy, r, owner, kind, ttl, life, dmg }]   // kind 'basic' | 'missile'; px/py = one tick ago, dmg stored not applied
+  bullets: [{ x, y, px, py, vx, vy, r, owner, kind, ttl, life, dmg }]   // kind 'basic' | 'missile'; px/py = one tick ago, dmg applied on a hit
   events: [{ t, x, y, ... }]               // this tick only, for effects (see Events)
 }
 ```
@@ -134,7 +141,7 @@ Canvas 2D (`translate`/`rotate` for squares and sprites, `globalCompositeOperati
 | Camera pans 40% toward the cursor | User request ("mouse aim panning"); keeps your head on screen at any cursor position | CONFIRMED (0.4 PROPOSED) |
 | Barrels are sprites mounted on body blocks 0..n-1, all firing along the aim (replaces the fan) | User asked for guns attached to the player | PROPOSED |
 | Kenney CC0 sprites via the GitHub mirror `shorepine/kenney` | kenney.nl is not reachable from the build sandbox, GitHub is | PROPOSED |
-| Wall box = top face + front lip; head dies, body is pushed out | User: head must not sink into the wall, body must collide with it | PROPOSED (reading of the request, see AI_ACTIVITY Session 10) |
+| Wall box = top face + front lip; head grinds (pushed out, slowed, chipped), body is pushed out | User: head must not sink into the wall, body must collide with it | PROPOSED (reading of the request, see AI_ACTIVITY Session 10) |
 | Missile + Shield orbs built early (ring only) | User: "other guns not working" | PROPOSED |
 | Effects layer is client-only, fed by `state.events` | Keeps `sim.js` pure and the server cheap | PROPOSED |
 | Minimap shows only your dragon and the view box | Walls are for hiding (sketch); matches the checklist item | PROPOSED |

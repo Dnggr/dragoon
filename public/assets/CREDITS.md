@@ -1,5 +1,8 @@
 # Asset credits
 
+## Made for Dragoon (CC0)
+`icons/gun.svg`, `icons/rapid.svg`, `icons/shield.svg`, `icons/missile.svg`, `icons/bot.svg` and `sprites/cannon.svg` were drawn for this project (Session 11) and are CC0. They replace the earlier game-icons.net pistol / fast-forward / shield / rocket icons and the Kenney sand barrels.
+
 ## Icons: game-icons.net (CC BY 3.0)
 Source: https://github.com/game-icons/icons , license: https://creativecommons.org/licenses/by/3.0/
 Changes made: the black background square was removed and the icon color set to near-black (`#111`).
@@ -7,11 +10,7 @@ The emblem copy in `render.js` is recolored to light violet at load time.
 
 | File | Icon | Author |
 |---|---|---|
-| `icons/gun.svg` | Pistol gun | John Colburn |
-| `icons/rapid.svg` | Fast forward button | Delapouite |
-| `icons/shield.svg` | Bordered shield | Lorc |
-| `icons/missile.svg` | Rocket | Lorc |
-| `icons/dragon.svg` | Dragon head (floor emblem) | Lorc |
+| `icons/dragon.svg` | Dragon head (floor emblem), the only game-icons file still used | Lorc |
 
 ## Sprites: Kenney (CC0)
 Author: Kenney, https://kenney.nl . License: Creative Commons Zero (public domain), https://creativecommons.org/publicdomain/zero/1.0/ . Credit is not required, it is given anyway.
@@ -21,10 +20,10 @@ Changes made: none to the files. `render.js` tints the hull and bullet by multip
 | File | Pack and original path in the mirror | Used for |
 |---|---|---|
 | `sprites/tankBody_sand.png` | Topdown Tanks Remastered, `Retina/tankBody_sand.png` | dragon head and body blocks (tinted) |
-| `sprites/tankSand_barrel1.png` | Topdown Tanks Remastered, `Retina/tankSand_barrel1.png` | gun barrels |
+| `sprites/tankSand_barrel1.png` | Topdown Tanks Remastered, `Retina/tankSand_barrel1.png` | UNUSED since Session 11 (replaced by `cannon.svg`), safe to delete |
 | `sprites/bulletSand1.png` | Topdown Tanks Remastered, `Retina/bulletSand1.png` | bullets (tinted) |
 | `sprites/crosshair_white_large.png` | Shooting Gallery, `HUD/crosshair_white_large.png` | mouse cursor |
-| `sprites/tankSand_barrel2.png`, `sprites/tankSand_barrel3.png` | Topdown Tanks Remastered, `Retina/tankSand_barrel2.png`, `Retina/tankSand_barrel3.png` | gun barrels 2 and 3 (barrels cycle 1, 2, 3, 1, 2) |
+| `sprites/tankSand_barrel2.png`, `sprites/tankSand_barrel3.png` | Topdown Tanks Remastered, `Retina/tankSand_barrel2.png`, `Retina/tankSand_barrel3.png` | UNUSED since Session 11, safe to delete |
 | `sprites/bulletSand3.png` | Topdown Tanks Remastered, `Retina/bulletSand3.png` | missile |
 | `sprites/fx/shotOrange.png` | Topdown Tanks Remastered, `Retina/shotOrange.png` | muzzle flash |
 | `sprites/fx/regularExplosion04.png` | Explosion Pack, `Regular explosion/regularExplosion04.png` | missile and death explosion |

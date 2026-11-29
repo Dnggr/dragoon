@@ -1,2 +1,9 @@
-<!-- Pistol gun by John Colburn, game-icons.net, CC BY 3.0. Background removed, recolored. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="#111" d="M79.238 115.768l-28.51 67.863h406.15l-.273-67.862h-263.83v55.605h-15v-55.605h-16.68v55.605H146.1v-55.605h-17.434v55.605h-15v-55.605H79.238zm387.834 15.96v40.66h18.688v-40.66h-18.688zM56.768 198.63l20.566 32.015L28.894 406.5l101.68 7.174 21.54-97.996h115.74l14.664-80.252 174.55-3.873-.13-32.922H56.767zM263.44 235.85l-11.17 61.142h-96.05l12.98-59.05 12.53-.278-2.224 35.5 14.262 13.576 1.003-33.65 24.69-16.264 43.98-.976z"/></svg>
+<!-- Dragoon cannon icon, made for this project (CC0). White glyph with a dark outline so it reads on colored cards and on dark panels. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M10 48h26l5 9H6z"/>
+  <circle cx="16" cy="35" r="9"/>
+  <path d="M18 28h29v14H18z"/>
+  <path d="M46 23h11v24H46z"/>
+  <path d="M29 28v14M38 28v14M51 23v24" fill="none" stroke-width="2.5"/>
+  <path d="M57 31v8" fill="none" stroke-width="2.5"/>
+</svg>

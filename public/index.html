@@ -10,14 +10,19 @@
   <section id="menu">
     <h1>DRAGOON</h1>
     <button id="btn-practice">Practice</button>
+    <div class="row bots">
+      <button class="btn-bots" data-level="easy" title="3 slow bots that aim badly and barely avoid walls"><img src="assets/icons/bot.svg" alt=""><span>Easy<small>3 bots</small></span></button>
+      <button class="btn-bots" data-level="medium" title="4 bots that dodge walls, use missiles and flee when hurt"><img src="assets/icons/bot.svg" alt=""><span>Medium<small>4 bots</small></span></button>
+      <button class="btn-bots" data-level="hard" title="5 fast bots that lead their shots and hunt you down"><img src="assets/icons/bot.svg" alt=""><span>Hard<small>5 bots</small></span></button>
+    </div>
     <button id="btn-create" disabled>Create Room</button>
     <div class="row">
       <input id="join-code" maxlength="6" placeholder="ROOM CODE" disabled>
       <button id="btn-join" disabled>Join</button>
     </div>
     <button id="btn-settings">Settings</button>
-    <p class="hint">WASD to steer, mouse to aim and fire. Rooms (multiplayer) arrive in Phase 3.</p>
-    <p class="hint">Icons: game-icons.net by Lorc, Delapouite and John Colburn (CC BY 3.0). Sprites and effects: Kenney (CC0)</p>
+    <p class="hint">WASD to steer, mouse to aim and fire. Practice is solo, the bot buttons add opponents. Rooms (multiplayer) arrive in Phase 3.</p>
+    <p class="hint">Floor emblem: game-icons.net by Lorc (CC BY 3.0). Hull, bullets and effects: Kenney (CC0). Icons and cannon: made for Dragoon (CC0)</p>
   </section>
 
   <section id="settings" hidden>
@@ -32,13 +37,13 @@
     <canvas id="canvas"></canvas>
     <div id="hud"></div>
     <div id="weapons">
-      <div class="slot" id="w-gun" title="Gun: barrels (orb = +1, left click fires)"><img src="assets/icons/gun.svg" alt="Gun"><b></b></div>
-      <div class="slot" id="w-rapid" title="Rapid: fire rate (orb = +10%)"><img src="assets/icons/rapid.svg" alt="Rapid"><b></b></div>
-      <div class="slot" id="w-shield" title="Shield: HP that will absorb damage (orb = +40)"><img src="assets/icons/shield.svg" alt="Shield"><b></b></div>
-      <div class="slot" id="w-missile" title="Missile: right click, homing (orb = +1 missile per cast)"><img src="assets/icons/missile.svg" alt="Missile"><b></b></div>
+      <div class="slot" id="w-gun" title="Gun: barrels (orb = +1, left click fires)"><img src="assets/icons/gun.svg" alt="Gun"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-rapid" title="Rapid: fire rate (orb = +10%)"><img src="assets/icons/rapid.svg" alt="Rapid"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-shield" title="Shield: soaks damage before your blocks lose HP (orb = +40)"><img src="assets/icons/shield.svg" alt="Shield"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-missile" title="Missile: right click, homing (orb = +1 missile per cast)"><img src="assets/icons/missile.svg" alt="Missile"><span><b></b><small></small></span></div>
     </div>
     <button id="btn-leave">Leave</button>
-    <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles. Eat shards to level up, orbs add blocks (Gun = +1 barrel, Rapid = faster fire, Missile = +1 per cast, Shield = shield HP). Do not touch walls, the border or other dragons.</p>
+    <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles. Eat shards to level up, orbs add blocks (Gun = +1 barrel, Rapid = faster fire, Missile = +1 per cast, Shield = shield HP). Walls and the border grind you: your head slows down and loses HP while it scrapes, so steer away. Touching another dragon kills you.</p>
     <div id="dead" hidden>
       <h2>Your dragon fell</h2>
       <p>Your body scattered into pickups.</p>

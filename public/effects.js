@@ -81,6 +81,24 @@ const HANDLERS = {
   scrape(e) {
     spray(2, e.x, e.y, rand(0, 6.3), Math.PI, 1, 3.5, 0.25, '#ffe9b0', 'spark', 0.05);
   },
+  // a shot hit a dragon: a white-hot flash and sparks (cyan ring and sparks when the shield took it)
+  hit(e) {
+    add({ kind: 'img', img: 'burst', x: e.x, y: e.y, life: 0.12, s0: 0.25, s1: 0.8, a: 0.9, add: true, rot: rand(0, 6.3) });
+    spray(5, e.x, e.y, e.a + Math.PI, 0.9, 3, 7, 0.3, e.shield ? '#6fd8ff' : '#ffe9b0', 'spark', 0.07);
+    if (e.shield) add({ kind: 'ring', x: e.x, y: e.y, life: 0.25, s0: 0.3, s1: 1.2, a: 0.9, color: '#6fd8ff', add: true });
+  },
+  // the head is grinding along a wall or the border: a fan of sparks thrown back, now and then some smoke
+  grind(e) {
+    spray(4, e.x, e.y, e.a + Math.PI, 0.7, 3, 8, 0.3, '#ffcf6b', 'spark', 0.07);
+    if (Math.random() < 0.3) puff('smoke', e.x, e.y, 0.3, 0.9, 0.4, 0.25);
+  },
+  // the chain was cut: a burst and debris in the dragon's color where it broke
+  cut(e) {
+    const k = e.k || 1;
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.35, s0: 0.4 * k, s1: 2.6 * k, a: 0.9, color: e.c, add: true });
+    puff('fire', e.x, e.y, 0.8 * k, 2 * k, 0.35, 0.8);
+    spray(10, e.x, e.y, 0, Math.PI, 2, 7, 0.7, e.c, 'debris', 0.2 * k);
+  },
 };
 
 export function addEvents(events) {

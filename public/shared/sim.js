@@ -20,17 +20,18 @@ export const SEG_R = 0.4;
 export const GUN_LEN = 0.85;          // drawn barrel length from the block center (render.js); bullets spawn at its tip
 export const BULLET_R = 0.15;
 export const MAX_GUNS = 5;
-// Every projectile type has its own speed (units/s), range (units) and damage (times damageMult(d), stored on the
-// projectile, NOT applied to dragons yet). Walls are 3+ units thick, so a per-tick wall check cannot skip one.
+// Every projectile type has its own speed (units/s), range (units) and damage (times damageMult(d)). Shots hurt any
+// other dragon (shield first, then the block they touch). Walls are 3+ units thick, so a per-tick wall check cannot skip one.
+// Ranges are short on purpose (a bit under half the starting screen for basic shots) so guns cannot snipe across the map.
 export const WEAPONS = {
-  basic:   { speed: 12, range: 24, dmg: 4,  r: BULLET_R },
-  missile: { speed: 9,  range: 36, dmg: 10, r: 0.2, turn: 0.1, seek: 24 },   // turn = rad/tick, seek = homing radius
+  basic:   { speed: 12, range: 15, dmg: 4,  r: BULLET_R },
+  missile: { speed: 9,  range: 26, dmg: 10, r: 0.2, turn: 0.1, seek: 18 },   // turn = rad/tick, seek = homing radius
 };
 const ttlOf = (w) => Math.ceil(w.range / (w.speed * DT));
 export const MAX_MISSILES = 3;        // missiles per cast (the starter missile counts, each Missile orb adds one)
 export const MISSILE_CD = 120;        // ticks: 6 s between casts
 export const MAX_SHIELD = 120;
-const SHIELD_STEP = 40;               // shield HP per Shield orb. It only shows for now: nothing deals damage yet.
+const SHIELD_STEP = 40;               // shield HP per Shield orb. It soaks damage before any block HP does.
 export const VOLLEY_TICKS = 1000 / TICK_MS / 2.5;   // base fire rate: 2.5 volleys per second
 const RAPID_STEP = 0.1;               // +10% fire rate per Rapid orb
 const MAX_RAPID = 5;                  // +50%
@@ -39,11 +40,14 @@ export const START_LEN = 5;
 const TURN_MAX = 4.5;           // rad/s for a short dragon
 const TURN_MIN = 1.5;           // rad/s floor for a very long dragon
 const TURN_LOSS = 0.04;         // rad/s lost per block (longer = slower to turn)
-// Walls are solid for the whole dragon. The head dies on contact (circle radius 0.6 = about the corner of its square,
-// so it never visibly sinks into a wall). Body blocks are pushed out instead (no damage), so the tail cannot cut through
-// a corner. A wall's collision box is the top face PLUS its front lip (WALL_LIP, drawn by render.js).
+// Walls are solid for the whole dragon (a mechanical dragon grinds, it does not shatter). The head is pushed out of the
+// wall (circle radius 0.6 = about the corner of its square, so it never visibly sinks in), slides along it, slows down
+// and takes chipping damage every tick it is pressed against a wall or the border. Body blocks are pushed out too, with
+// no damage, so the tail cannot cut through a corner. A wall's collision box is the top face PLUS its front lip.
 export const WALL_LIP = 0.7;
-const HEAD_WALL_R = 0.6;
+export const GRIND_DPS = 15;         // head HP lost per second while grinding (a 150 HP head lasts 10 s pinned to a wall)
+const GRIND_SLOW = 0.6;              // speed factor while grinding
+export const HEAD_WALL_R = 0.6;
 const SEG_WALL_R = 0.45;
 const BULK_PER_BLOCK = 0.03;    // camera "bigness" grows 3% per block beyond the start length (on top of the shard size)
 const KILL_FACTOR = 0.82;       // kill when head-to-block distance < this * (sum of radii): a bit forgiving
@@ -80,7 +84,7 @@ function angleDiff(a, b) {
 
 // walls are rectangles { x, y, w, h }. The map border counts as a wall.
 // The box of a wall is its top face plus the front lip below it.
-function hitsWall(s, x, y, r) {
+export function hitsWall(s, x, y, r) {
   if (x < r || y < r || x > s.w - r || y > s.h - r) return true;
   return s.walls.some((w) =>
     dist(x, y, Math.min(Math.max(x, w.x), w.x + w.w), Math.min(Math.max(y, w.y), w.y + w.h + WALL_LIP)) < r);
@@ -128,7 +132,7 @@ export function addDragon(s, id, name, color) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < SAFE_SPAWN));
     if (crowded) continue;
-    s.dragons[id] = { name, color, alive: true, angle, target: angle, aim: angle, fire: false, cast: false, reload: 0, guns: 1, rapid: 0, missiles: 1, mcd: 0, shield: 0, frags: 0, level: 0, body };
+    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, fire: false, cast: false, reload: 0, guns: 1, rapid: 0, missiles: 1, mcd: 0, shield: 0, frags: 0, level: 0, body };
     return s.dragons[id];
   }
 }
@@ -149,7 +153,7 @@ export function spawnPickup(s, type) {
 //   aim   = world radians from the head toward the cursor (undefined = keep the last aim)
 //   fire  = true while the fire button is held (undefined = keep the last state)
 //   cast  = true while the missile button (right click) is held (undefined = keep the last state)
-// s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, death, pickup, level, scrape)
+// s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, hit, grind, cut, death, pickup, level, scrape)
 // for the effects layer. The sim never reads it.
 export function step(s, inputs = {}) {
   s.tick++;
@@ -166,18 +170,19 @@ export function step(s, inputs = {}) {
   });
   moveBullets(s);
   // decide all deaths first so head-on hits kill both dragons
-  const dead = alive.filter((d) => isDead(s, d, alive));
+  const dead = alive.filter((d) => isDead(d, alive));
   for (const d of dead) scatter(s, d);
   for (const [id, d] of Object.entries(s.dragons)) {
     if (!d.alive) continue;
+    cutDead(s, d);
     collect(s, d);
     fire(s, id, d);
     launch(s, id, d);
   }
 }
 
-// Bullets fly straight and die on a wall, the border, or at the end of their range. Missiles also turn toward the
-// nearest other dragon. px/py = position one tick ago, used by the renderer to interpolate.
+// Bullets fly straight and die on a dragon (damage), a wall, the border, or at the end of their range. Missiles also turn
+// toward the nearest other dragon. px/py = position one tick ago, used by the renderer to interpolate.
 function moveBullets(s) {
   s.bullets = s.bullets.filter((b) => {
     b.px = b.x;
@@ -185,6 +190,8 @@ function moveBullets(s) {
     if (b.kind === 'missile') seek(s, b);
     b.x += b.vx;
     b.y += b.vy;
+    const hit = hitDragon(s, b);                       // dragons first: a shot that touched a block this tick still lands
+    if (hit) { strike(s, b, hit); return false; }
     if (hitsWall(s, b.x, b.y, b.r)) { impact(s, b); return false; }
     if (--b.ttl > 0) return true;
     s.events.push({ t: b.kind === 'missile' ? 'boom' : 'fizzle', x: b.x, y: b.y, c: s.dragons[b.owner]?.color });
@@ -206,6 +213,44 @@ function seek(s, b) {
   const na = a + Math.max(-w.turn, Math.min(w.turn, angleDiff(a, Math.atan2(best.y - b.y, best.x - b.x))));
   b.vx = Math.cos(na) * w.speed * DT;
   b.vy = Math.sin(na) * w.speed * DT;
+}
+
+// Where along the bullet's last step (0..1) is the point (x, y) closest.
+function along(b, x, y) {
+  const dx = b.x - b.px, dy = b.y - b.py, len = dx * dx + dy * dy;
+  return len ? Math.min(1, Math.max(0, ((x - b.px) * dx + (y - b.py) * dy) / len)) : 0;
+}
+
+// The first block of another dragon that the bullet's last step passed through (swept, so a fast shot cannot skip a
+// block). A block counts at where it is now and where it was one tick ago. The owner is never hit.
+function hitDragon(s, b) {
+  let best;
+  for (const [id, o] of Object.entries(s.dragons)) {
+    if (!o.alive || id === b.owner) continue;
+    const k = scaleOf(o);
+    o.body.forEach((seg, i) => {
+      for (const [x, y] of [[seg.x, seg.y], [seg.px, seg.py]]) {
+        const t = along(b, x, y);
+        if (dist(b.px + (b.x - b.px) * t, b.py + (b.y - b.py) * t, x, y) < b.r + (i ? SEG_R : HEAD_R) * k && (!best || t < best.t)) best = { o, seg, t };
+      }
+    });
+  }
+  return best;
+}
+
+// Apply a hit: damage, then the effect (a missile explodes, a bullet sparks).
+function strike(s, b, { o, seg, t }) {
+  const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = o.shield > 0;
+  hurt(o, seg, b.dmg);
+  const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded };
+  s.events.push(e);
+}
+
+// Damage one block. The shield soaks it first. A block at 0 HP is dealt with later in the same tick (cut or death).
+function hurt(d, seg, amount) {
+  const soak = Math.min(d.shield, amount);
+  d.shield -= soak;
+  seg.hp -= amount - soak;
 }
 
 // Find the surface the projectile hit (bisect the last step) and report it.
@@ -262,9 +307,14 @@ function moveDragon(s, d) {
   for (const seg of d.body) { seg.px = seg.x; seg.py = seg.y; }
   const max = turnRate(d.body.length) * DT;
   d.angle += Math.max(-max, Math.min(max, angleDiff(d.angle, d.target)));
-  const head = d.body[0];
-  head.x += Math.cos(d.angle) * SPEED * DT;
-  head.y += Math.sin(d.angle) * SPEED * DT;
+  const head = d.body[0], v = SPEED * DT * (d.grind ? GRIND_SLOW : 1);
+  head.x += Math.cos(d.angle) * v;
+  head.y += Math.sin(d.angle) * v;
+  d.grind = pushOut(s, head, HEAD_WALL_R * scaleOf(d)) > 0.01;     // pressed into a wall or the border: slide, slow down, chip
+  if (d.grind) {
+    hurt(d, head, GRIND_DPS * DT);
+    s.events.push({ t: 'grind', x: head.x, y: head.y, a: d.angle, c: d.color });
+  }
   // each block follows the one in front, never farther than the spacing (spacing grows with size)
   const gap = SPACING * scaleOf(d);
   for (let i = 1; i < d.body.length; i++) {
@@ -279,10 +329,10 @@ function moveDragon(s, d) {
   }
 }
 
-// Death: wall, border, or head touching any OTHER dragon's block. No self-collision.
-function isDead(s, d, alive) {
+// Death: head HP at 0 (shots, grinding), or the head touching any OTHER dragon's block. No self-collision.
+function isDead(d, alive) {
   const h = d.body[0], hr = HEAD_R * scaleOf(d);
-  if (hitsWall(s, h.x, h.y, HEAD_WALL_R * scaleOf(d))) return true;
+  if (h.hp <= 0) return true;
   return alive.some((o) => {
     if (o === d) return false;
     const k = scaleOf(o);
@@ -290,19 +340,33 @@ function isDead(s, d, alive) {
   });
 }
 
-// Death: every block becomes a random-type orb, plus shards (about 2 per block, plus half of the shards eaten).
-function scatter(s, d) {
-  s.events.push({ t: 'death', x: d.body[0].x, y: d.body[0].y, c: d.color, k: scaleOf(d) });
+// Blocks turn into pickups in the dragon's color: a random-type orb each, plus about 2 shards per block (and `bonus` more).
+function drop(s, d, blocks, bonus = 0) {
   const put = (x, y, type) => s.pickups.push({
     x: Math.min(Math.max(x, 0.3), s.w - 0.3), y: Math.min(Math.max(y, 0.3), s.h - 0.3), type, color: d.color });
-  for (const seg of d.body) put(seg.x, seg.y, pick(TYPES));
-  const shards = Math.min(120, d.body.length * 2 + Math.floor(d.frags / 2));
+  for (const seg of blocks) put(seg.x, seg.y, pick(TYPES));
+  const shards = Math.min(120, blocks.length * 2 + bonus);
   for (let i = 0; i < shards; i++) {
-    const seg = d.body[i % d.body.length];
+    const seg = blocks[i % blocks.length];
     put(seg.x + rand(-0.5, 0.5), seg.y + rand(-0.5, 0.5), 'frag');
   }
+}
+
+// Death: the whole dragon scatters (plus half of the shards it ate).
+function scatter(s, d) {
+  s.events.push({ t: 'death', x: d.body[0].x, y: d.body[0].y, c: d.color, k: scaleOf(d) });
+  drop(s, d, d.body, Math.floor(d.frags / 2));
   d.alive = false;
   d.body = [];
+}
+
+// Cut rule: a block behind the head at 0 HP cuts the dragon there. It and everything behind it scatter, the front lives.
+function cutDead(s, d) {
+  const i = d.body.findIndex((seg, n) => n > 0 && seg.hp <= 0);
+  if (i < 0) return;
+  s.events.push({ t: 'cut', x: d.body[i].x, y: d.body[i].y, c: d.color, k: scaleOf(d) });
+  drop(s, d, d.body.slice(i));
+  d.body.length = i;
 }
 
 function collect(s, d) {
