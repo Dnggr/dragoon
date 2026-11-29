@@ -29,7 +29,7 @@ dragoon/
     CHECKLIST.md  ARCHITECTURE.md  AI_ACTIVITY.md  GAME_DESIGN.md  sketch.png
   public/                 <- deployed to Vercel
     index.html  style.css  config.js (Phase 3)
-    assets/               <- icons/*.svg (own CC0 icons; dragon.svg is game-icons.net CC BY 3.0), sprites/ (own cannon.svg, Kenney PNGs CC0, own bundle: skins/ guns/ bullets/ missiles/ + manifest.json + preview.html, not wired yet), CREDITS.md
+    assets/               <- icons/*.svg (own CC0 icons; dragon.svg is game-icons.net CC BY 3.0), sprites/ (own cannon.svg, Kenney PNGs CC0, own bundle: skins/ guns/ bullets/ missiles/ + manifest.json + preview.html, wired in since Session 13), CREDITS.md
     main.js               <- boot, screen switching, game loop, HUD, look pickers
     looks.js              <- cosmetic ids (skin, gun, bullet, missile) -> image files via sprites/manifest.json; cleanLook, randomLook
     settings.js           <- localStorage (name, color, glow)
@@ -70,9 +70,9 @@ dragoon/
 - World 200x150 units (`shared/map.js`; `createState(w, h, walls)` defaults to 80x60 with no walls). Camera shows 32 units across and follows the head, clamped to the map.
 - Depth rendering (`render.js`): the floor (cloud blotches + `ZONES` color pools) is painted once into an offscreen canvas at 4 px/unit and only the visible part is drawn; walls draw all shadows first, then block + front lip; orbs and dragons get offset drop shadows; embers are drawn in screen space with a parallax factor above 1; icons are rasterized once from SVG into small canvases and fall back to the letter if they fail to load. Collision is unchanged: the wall rectangle is exactly the lit top face.
 - Steering: WASD/arrows -> screen-space angle (y points down) -> `target`. The mouse only aims and fires (`aim`, `fire`).
-- Guns and bullets (built in Session 9): `d.guns` barrels (start 1, Gun orb +1, cap 5), barrel i is on `body[i]`. While `d.fire` is true and `d.reload` has run out, `step()` spawns one bullet per barrel at the barrel tip (`GUN_LEN` from the block center) flying along `d.aim` at 0.6 units/tick. `d.reload` is counted in ticks and refilled with `VOLLEY_TICKS / (1 + 0.1 * d.rapid)`. Bullets move first in a tick, die on walls (same `hitsWall` as dragons, so the border too) or when `ttl` hits 0, and carry `dmg` (not applied yet). Order in `step()`: inputs + move dragons, move bullets, deaths + scatter, then collect + fire for the survivors.
+- Guns and bullets (Session 9, reworked in 13 and 14): the barrels are `barrelsOf(d)` (the head + gun blocks, at most 5). While `d.fire` is true and `d.reload` has run out, `step()` spawns one bullet per barrel at the barrel tip (`GUN_LEN` from the block center) flying along `d.aim + spread(j, n)` at 0.6 units/tick. `d.aim` is the turret: it turns toward `d.aimWant` (the input `aim`) at `AIM_TURN` per second (`turnAim`). `d.reload` is counted in ticks and refilled with `VOLLEY_TICKS / (1 + 0.1 * d.rapid)`. Bullets move first in a tick, die on walls (same `hitsWall` as dragons, so the border too) or when `ttl` hits 0, and carry `dmg` (not applied yet). Order in `step()`: inputs + move dragons, move bullets, deaths + scatter, then collect + fire for the survivors.
 - Walls (Combat pass): a wall's collision box is its top face plus the front lip (`WALL_LIP`). `hitsWall` is used by the head (radius `HEAD_WALL_R` 0.6 x size = death), by bullets and missiles, and by spawns. Body blocks use `pushOut` after the chain follow step: shortest push out of every wall and the border, no damage, so the chain wraps around corners instead of cutting through them.
-- Weapons (Combat pass): `WEAPONS = { basic, missile }` holds speed, range, damage, radius. Bullets carry `kind`, `r`, `ttl`, `life`, `dmg`. A missile (`kind: 'missile'`, right click, `d.cast`, cooldown `d.mcd` ticks, `d.missiles` per cast) turns toward the nearest other living dragon within 24 units. A barrel tip inside a wall emits the impact right away instead of a bullet.
+- Weapons (Combat pass): `WEAPONS = { basic, missile }` holds speed, range, damage, radius. Bullets carry `kind`, `r`, `ttl`, `life`, `dmg`. A missile (`kind: 'missile'`, right click, `d.cast`, cooldown `d.mcd` ticks, `d.missiles` per cast) turns toward the nearest other living dragon within 18 units. A barrel tip inside a wall emits the impact right away instead of a bullet.
 - Events: `step()` rebuilds `s.events` each tick: `muzzle`, `wall` (with surface point by bisecting the last step, `edge` for the border), `fizzle`, `boom`, `death`, `pickup`, `level`, `scrape`. The sim never reads them; the server will send them with the snapshot (Phase 3) or the client can derive them.
 - Camera zoom: target view width = `min(MAX_VIEW, VIEW_W x (1 + ZOOM_PER_SIZE x (bulkOf(d) - 1)))`, eased. `bulkOf` (sim.js) = shard size x (1 + 0.03 per block beyond the start length).
 - Camera pan: after the zoom, the camera center is `head + pan`, where `pan` eases toward `PAN (0.4) x (cursor - screen center) / pixels per unit`. `toWorld` inverts the final, clamped camera, so aim stays exact at the map edge.
@@ -86,6 +86,9 @@ dragoon/
 - Head shield (Session 13): `d.shield` is a pool that only the HEAD has. `hurt(d, seg, amount)` soaks into it when `seg` is the head (bullets, missiles, grinding) and skips it for body blocks. Any damage sets `d.sdelay = SHIELD_DELAY`; `regen(d)` counts it down and then refills `SHIELD_REGEN` HP/s up to `statsOf(d).shieldMax`. A cut clamps the pool to the new cap.
 - Loot (Session 13): `drop` turns a module block into the orb of its own type; a plate or the head drops a random orb with chance `PLATE_ORB`; shards as before.
 - Looks (Session 13): `looks.js` loads `sprites/manifest.json` and maps `d.look` ids to files (unknown id = default). `render.js` loads images by path on first use (`img`, `tint`), draws each block with `block()` (own skins are 64x64: the head image at head size with its crown in front, the body image scaled 1.12; the Kenney hull keeps its 76 x 72 ratio), adds `moduleMark` (rim + icon) on module blocks, the chosen gun on `barrelsOf`, and the chosen bullet / missile per bullet owner. `drawLookPreview` draws the Settings preview. Bots get a random look in `main.js`.
+- Core (Session 14): block type `core` (`CORE_HP` 60), part of the starter body, not an orb. `hasCore(d)`, `powered(d)` = `d.dark <= 0`. `cutDead` sets `d.dark = CORE_DARK` when a cut takes the core; `power(s, d)` counts it down and calls `rebuildCore` at 0; `regen` only refills while `powered`; `centerCore` swaps `type/hp/max` between the core and the middle block when that is a plate (after growth and after a cut).
+- Short = nimble (Session 14): `nimbleOf(d)` (0 from `NIMBLE_LEN` blocks up, 1 for a lone head) feeds `turnRate(d)` and `hitK(d)`; `hitK` replaces `scaleOf` in `hitDragon` and `isDead` only (wall radii and drawing keep `scaleOf`). `hitDragon` is exported for the armor tests.
+- Bot targeting (Session 14): `targetBlock` in `bot.js` picks the frontmost gun block or core that `covered` says nothing blocks (sticky in `bot.tb`); `LEVELS` flags `parts`, `armor` (head HP fraction), `armorRange`. The bot input `aim` is the wanted aim; the sim turns the turret.
 - Events added: `hit` (bullet hit, `shield` flag), `grind` (head on a wall), `cut` (chain cut). A missile hit is a `boom`.
 
 ## State shape (CONFIRMED structure, PROPOSED numbers)
@@ -97,8 +100,9 @@ state = {
     id: { name, color, alive,
           angle, target,                   // radians: current heading, wanted heading
           frags: 0, level: 0,              // shards eaten, level (10 shards each)
-          body: [{ x, y, px, py, hp, max, type }], // body[0] is the head; px/py = one tick ago; type 'head'|'plate'|'gun'|'rapid'|'missile'|'shield'
-          aim, fire, reload,               // radians toward the cursor, trigger held, ticks until the next volley (built)
+          body: [{ x, y, px, py, hp, max, type }], // body[0] is the head; px/py = one tick ago; type 'head'|'plate'|'core'|'gun'|'rapid'|'missile'|'shield'
+          aim, aimWant, fire, reload,      // turret angle (turns at AIM_TURN), wanted angle (cursor), trigger held, ticks until the next volley (built)
+          dark: 0,                         // built: ticks left of the core outage (0 = powered)
           shield: 0, sdelay: 0,            // built: head shield HP (soaks head hits and grinding only), ticks until it refills
           look: { skin, gun, bullet, missile }, // built: cosmetic ids for render.js, step() never reads them
           grind: false, bot: 'easy'|'medium'|'hard'|undefined,   // built: head pressed into a wall last tick, bot level
@@ -112,7 +116,7 @@ state = {
   events: [{ t, x, y, ... }]               // this tick only, for effects (see Events)
 }
 ```
-Built dragons have name, color, alive, grind, angle, target, aim, fire, cast, reload, mcd, shield, sdelay, frags, level, look, body. Pickup type `'frag'` is a shard; the other four types are orbs (gun and rapid have an effect, shield and missile only add a block for now).
+Built dragons have name, color, alive, grind, angle, target, aim, aimWant, dark, fire, cast, reload, mcd, shield, sdelay, frags, level, look, body. Pickup type `'frag'` is a shard; the other four types are orbs (gun and rapid have an effect, shield and missile only add a block for now).
 
 ## Network protocol (JSON over WebSocket, PROPOSED)
 Client -> server:
@@ -163,5 +167,8 @@ Canvas 2D (`translate`/`rotate` for squares and sprites, `globalCompositeOperati
 | Head carries a free base kit (1 barrel, 1 missile) | A cut must not leave a dragon unable to shoot | PROPOSED |
 | Plate 70 HP, modules 50 HP, an orb at its cap becomes a plate | Body is armor; no dead modules | PROPOSED |
 | Looks are `d.look` ids, cosmetic only | Server can relay four ids; no balance work | PROPOSED |
+| Core block: outage 5 s then rebuilt mid-body; the core is not an orb | Pass A item; keeps skills (Pass B) gated on one `powered(d)` | PROPOSED |
+| Short = nimble from `NIMBLE_LEN` 10 blocks down | Softens the penalty of a cut | PROPOSED |
+| Turret turn rate 5 rad/s, 0.05 rad spread per neighbouring barrel | Shooting depth | PROPOSED |
 | Shared pure `step()` | Solo and server use identical logic | PROPOSED |
 | No `package.json` until Phase 3 | Client has zero dependencies | PROPOSED |

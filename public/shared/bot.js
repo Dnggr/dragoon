@@ -5,18 +5,23 @@
 //   look    how far ahead it checks for walls          sight  sees a dragon this close
 //   grab    grabs a pickup this close                  burst  chance per decision that it holds fire
 //   lead    aims where the target will be              avoid  also steers around other dragons' blocks
-//   smart   checks line of sight before firing, flees at low HP, fires missiles, hunts when idle
+//   smart   checks line of sight before firing (and that the turret points at the target), flees at low HP, fires missiles, hunts when idle
+//   parts   shoots the foe's gun blocks and core first (the frontmost one that is not hidden behind other blocks), not the head
+//   armor   head HP fraction under which the bot coils up (0 = never), armorRange = how close the target must be: it turns in
+//           a tight circle in place, keeps firing, and the circling body covers the head. Measured: even with no coil in
+//           duels (37-34 in 150), wide versions lost, so keep it narrow (see docs/AI_ACTIVITY.md, Session 14)
 import { WEAPONS, BULLET_R, TICK_MS, HEAD_WALL_R, HEAD_R, SEG_R, hitsWall, scaleOf } from './sim.js';
 
 export const LEVELS = {
-  easy:   { count: 3, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false },
-  medium: { count: 4, think: 4,  err: 0.2,  look: 5, sight: 20, grab: 20, burst: 0.8, lead: false, avoid: true,  smart: true },
-  hard:   { count: 5, think: 1,  err: 0.05, look: 8, sight: 28, grab: 30, burst: 1,   lead: true,  avoid: true,  smart: true },
+  easy:   { count: 3, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0 },
+  medium: { count: 4, think: 4,  err: 0.2,  look: 5, sight: 20, grab: 20, burst: 0.8, lead: false, avoid: true,  smart: true,  parts: true,  armor: 0, armorRange: 0 },
+  hard:   { count: 5, think: 1,  err: 0.05, look: 8, sight: 28, grab: 30, burst: 1,   lead: true,  avoid: true,  smart: true,  parts: true,  armor: 0.6, armorRange: 5 },
 };
 const DT = TICK_MS / 1000;
 const KEEP = WEAPONS.basic.range * 0.6;      // the distance a bot likes to circle its target at
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));       // an angle difference as the shortest signed angle
 
 export function newBot(level) {
   return { cfg: LEVELS[level], t: 0, wander: rand(0, 6.28), side: Math.random() < 0.5 ? 1 : -1, hold: true, out: {} };
@@ -57,15 +62,38 @@ function lineClear(s, h, t) {
   return true;
 }
 
-// Nearest other living dragon head (any distance); `max` limits how far it looks.
+// Nearest other living dragon (by its head, any distance); `max` limits how far it looks.
 function nearestFoe(s, id, h, max = Infinity) {
   let best, bd = max;
   for (const [oid, o] of Object.entries(s.dragons)) {
     if (!o.alive || oid === id) continue;
     const dd = dist(h.x, h.y, o.body[0].x, o.body[0].y);
-    if (dd < bd) { bd = dd; best = o.body[0]; }
+    if (dd < bd) { bd = dd; best = o; }
   }
-  return best && { head: best, dd: bd };
+  return best && { o: best, head: best.body[0], dd: bd };
+}
+
+// Is something else in the way of a shot from h to block t? (another block of the same dragon closer than a hit radius to the line)
+function covered(h, t, o) {
+  const dx = t.x - h.x, dy = t.y - h.y, len2 = dx * dx + dy * dy, r = SEG_R * scaleOf(o) + BULLET_R;
+  return o.body.some((b) => {
+    if (b === t) return false;
+    const u = len2 ? Math.min(1, Math.max(0, ((b.x - h.x) * dx + (b.y - h.y) * dy) / len2)) : 0;
+    return dist(b.x, b.y, h.x + dx * u, h.y + dy * u) < r;
+  });
+}
+
+// The block to shoot at. Easy: the head. Medium and Hard: the frontmost gun block or core that nothing covers (a cut there
+// also takes everything behind it); none exposed = the head, and a shot at it hits whatever block is in the way first.
+// The choice sticks (bot.tb) while that block is still a valid target: a target that flips every tick would keep the
+// turret, which turns at a limited speed, from ever lining up.
+function targetBlock(h, o, cfg, bot) {
+  if (cfg.parts) {
+    const ok = (b) => b && o.body.includes(b) && (b.type === 'gun' || b.type === 'core') && !covered(h, b, o);
+    if (!ok(bot.tb)) bot.tb = o.body.find((b, i) => i && ok(b));
+    if (bot.tb) return bot.tb;
+  }
+  return o.body[0];
 }
 
 // Orbs count as 6 units closer than shards, so a bot detours for them.
@@ -85,23 +113,25 @@ export function botInput(s, id, bot) {
   if (!d?.alive || ++bot.t % cfg.think) return bot.out;
   const h = d.body[0];
   const foe = nearestFoe(s, id, h, cfg.sight);
-  let want, aim = d.aim, fire = false, cast = false;
+  let want, aim = d.aimWant, fire = false, cast = false;
   if (foe) {
-    const { head: f, dd } = foe;
-    let tx = f.x, ty = f.y;
+    const { o, head: f, dd } = foe;
+    const tb = targetBlock(h, o, cfg, bot), td = dist(h.x, h.y, tb.x, tb.y);   // the block we shoot at and how far it is
+    let tx = tb.x, ty = tb.y;
     if (cfg.lead) {                                           // aim where the target will be when the shot arrives
-      const secs = dd / WEAPONS.basic.speed;
-      tx += ((f.x - f.px) / DT) * secs;
-      ty += ((f.y - f.py) / DT) * secs;
+      const secs = td / WEAPONS.basic.speed;
+      tx += ((tb.x - tb.px) / DT) * secs;
+      ty += ((tb.y - tb.py) / DT) * secs;
     }
     aim = Math.atan2(ty - h.y, tx - h.x) + rand(-cfg.err, cfg.err);
     const toFoe = Math.atan2(f.y - h.y, f.x - h.x);
     want = dd > KEEP ? toFoe : toFoe + bot.side * 1.4;       // far: close in. near: circle around it
+    if (cfg.armor && td < cfg.armorRange && h.hp < h.max * cfg.armor) want = d.angle + bot.side * 1;   // wounded and the target close: coil (tight circle in place, keep firing), the body covers the head
     if (cfg.smart && h.hp < h.max * 0.3) want = toFoe + Math.PI;   // hurt: run away
     bot.hold = Math.random() < cfg.burst;
-    const sees = !cfg.smart || lineClear(s, h, f);
-    fire = bot.hold && sees && dd < WEAPONS.basic.range * 0.95;
-    cast = cfg.smart && sees && dd < WEAPONS.missile.range * 0.9;
+    const sees = !cfg.smart || (lineClear(s, h, tb) && Math.abs(wrap(d.aim - aim)) < 0.3);   // wall free, and the turret (limited turn rate) already points there
+    fire = bot.hold && sees && td < WEAPONS.basic.range * 0.95;
+    cast = cfg.smart && sees && td < WEAPONS.missile.range * 0.9;
   } else {
     const p = nearestPickup(s, h, cfg.grab);
     const far = cfg.smart && nearestFoe(s, id, h);

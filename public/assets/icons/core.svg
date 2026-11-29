@@ -1,0 +1,8 @@
+<!-- Dragoon core icon, made for this project (CC0). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="none">
+    <path d="M32 7v11M32 46v11M7 32h11M46 32h11M15 15l8 8M41 41l8 8M49 15l-8 8M23 41l-8 8" stroke="#14171f" stroke-width="10"/>
+    <path d="M32 7v11M32 46v11M7 32h11M46 32h11M15 15l8 8M41 41l8 8M49 15l-8 8M23 41l-8 8" stroke="#fff" stroke-width="4"/>
+  </g>
+  <circle cx="32" cy="32" r="12" fill="#fff" stroke="#14171f" stroke-width="3.5"/>
+</svg>

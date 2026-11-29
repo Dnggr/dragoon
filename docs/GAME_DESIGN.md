@@ -42,7 +42,7 @@ Camera follows your head and zooms out as the dragon grows (slither-style): view
 | Kill distance (head to another dragon's block) | 0.82 x sum of radii = 0.74 at size 1 (a bit under touching, forgiving) |
 | Pickup collect range | 0.8 x dragon size |
 | Start length | 5 segments |
-| Map | 200 x 150 units (6.25x the old 80 x 60), rectangle (sketch), border kills. Data in `public/shared/map.js` |
+| Map | 200 x 150 units (6.25x the old 80 x 60), rectangle (sketch), the border grinds like a wall. Data in `public/shared/map.js` |
 | Walls | rectangles `{x, y, w, h}`. Collision box = the top face plus the front lip (`WALL_LIP` 0.7, below the face). The HEAD is pushed out (circle radius 0.6 x size), slides along the wall, moves at 60% speed (`GRIND_SLOW`) and loses 15 HP/s (`GRIND_DPS`, shield first) while pressed in, so a 150 HP head lasts 10 s pinned head-on. The border works the same. Body blocks are pushed out (radius 0.45 x size, no damage); bullets and missiles die on them. PROPOSED numbers. 50 walls, 8.7% of the area, at least 5 units between walls so a size x2 dragon fits |
 | Spawn | random spot, at least 6 from other dragons, clear of walls, and 15 units of open ground straight ahead (about 2.5 s) |
 
@@ -82,8 +82,18 @@ Every block has a type. The starter dragon is a head and 4 plates. Picking up an
 | Rapid | 50 | +10% fire rate (up to +50%) | 5 | yellow rim + icon |
 | Missile pod | 50 | +1 missile per cast (3 with the head) | 2 | orange rim + icon |
 | Shield | 50 | +40 shield cap (cap 120), a new block comes charged | 3 | blue rim + icon |
-Core block: planned (Pass A item), NOT built.
+| Core | 60 | power: the head-shield refill needs it (skills too in Pass B). Not an orb | 1 | green glow |
+One core per dragon, in the starter body (head, plate, core, plate, plate), kept in the middle of the body (it swaps place with a plate when the body grows or is cut, modules never move). A cut that takes it away puts the dragon dark for 5 s (no shield refill, no skills), then a new core is built in the middle of what is left. The core is the only block that is not an orb: a cut core drops shards and maybe a random orb like a plate.
 Loot: cut or dead module blocks drop the orb of their own type, plates and the head drop a random orb 50% of the time, plus the usual shards.
+
+### Short = nimble (Session 14, PROPOSED)
+Below 10 blocks a dragon turns faster (up to +1.0 rad/s for a lone head) and its collision circles shrink (up to -20%), so a cut dragon is harder to hit and can get away. Fresh 5 block dragons get about half. Walls and drawing do not change.
+
+### Shooting depth (Session 14, PROPOSED)
+- The turret turns toward the cursor at 5 rad/s (a 180 degree flick takes about 0.65 s); shots fly along the turret.
+- Every barrel is 0.05 rad from its neighbour (5 barrels = +-0.1 rad): a close-range shotgun (all 5 hit a block at 5 units, 3 at 8, 1 at 15), while a single barrel stays exact.
+- Body as armor: a shot hits the first block it touches. A straight chain covers the rear 87 of 360 directions, a coil of 10 blocks covers 265 (a very long body is a rope, not a ring, so 24 blocks covers 120).
+- Parked: damage falloff near the end of range.
 
 ### Head shield (built, Session 13)
 - The shield pool belongs to the head. Hits on the head (bullets, missiles) and wall grinding drain it first; hits on body blocks bypass it completely, so the body is armor and the shield protects only the head.
@@ -152,10 +162,11 @@ Every dragon starts with Missile. More skills come from cards. Wheel/Q cycles th
 Bots are normal dragons driven by `botInput()`, which returns the same `{ angle, aim, fire, cast }` a player sends. They fight everyone, including each other. A dead bot respawns after 5 s.
 | Level | Bots | Reacts every | Aim error | Looks ahead for walls | Sees dragons within | Behaviour |
 |---|---|---|---|---|---|---|
-| Easy | 3 | 0.5 s | +-0.5 rad | 3 units | 14 | wanders, grabs close pickups, fires bursts through walls, does not dodge other dragons |
+| Easy | 3 | 0.5 s | +-0.5 rad | 3 units | 14 | shoots the head, wanders, grabs close pickups, fires bursts through walls, does not dodge other dragons |
 | Medium | 4 | 0.2 s | +-0.2 rad | 5 | 20 | dodges walls and dragons, checks line of sight, fires missiles, flees under 30% HP, hunts when idle |
 | Hard | 5 | every tick | +-0.05 rad | 8 | 28 | all of Medium, plus leads its shots and sees the farthest |
-Measured in 60 headless 1v1 duels per pairing (base kit, small arena): Hard beat Easy 92%, Hard beat Medium 83%, Medium beat Easy 68%, same level vs same level about even.
+Session 14: Medium and Hard shoot the frontmost gun block or core nothing else covers (head if none), only fire when the turret points at the target; Hard coils up (tight turn in place, keeps firing) under 60% head HP with the target within 5 units. In 100 duels per pairing: Hard beat Medium 93-3, Medium beat Easy 44-2, Hard beat Easy 93-0. Part targeting and the coil are about even against the same bot without them.
+Older numbers, measured in 60 headless 1v1 duels per pairing (base kit, small arena): Hard beat Easy 92%, Hard beat Medium 83%, Medium beat Easy 68%, same level vs same level about even.
 
 ## Missile and shield rules (from user)
 - Shield has its own HP, deploys automatically, absorbs damage first, but only on the head (Pass A). CONFIRMED

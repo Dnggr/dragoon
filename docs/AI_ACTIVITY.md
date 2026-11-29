@@ -184,3 +184,23 @@ NOT tested: a real browser and a human playtest (feel of the 70 HP plates, shiel
 Known limitations: skins are multiplied by the player's color so very dark colors hide patterns; the shield HUD line says `no shield block` until one is picked up; bots do not value module orbs differently yet (Bots item); core does not exist yet, so nothing disables regen.
 Questions for you: (1) head base kit OK, or literal "barrels = gun blocks"? (2) plate 70 HP OK? (3) should a body hit restart the shield timer, or only head hits and grinding?
 Next: playtest and answer the three questions, then Pass A leftovers (Core block, Short = nimble, Shooting depth, Bots) or Phase 2 (deploy).
+
+## 2026-11-29: Session 14 (Pass A leftovers: core, short = nimble, shooting depth, bots, render, tests)
+User asked: the rest of Pass A (core block, body as armor check, short = nimble, shooting depth, render, bots, docs, tests). Treated the goal as the "go" and delivered new and modified files only.
+Docs vs prompt check: (1) AI_RULES says whole-project zip every step, the prompt says changed files only, the prompt won (as in Sessions 8 to 13). (2) ARCHITECTURE had stale lines (`d.guns`, missile seek 24, "sprites not wired yet") and GAME_DESIGN said the border kills: fixed. (3) The goal text said core "powers skills and regen" while Pass B says "no core, no skills" forever: I built a 5 s outage then a rebuilt core (as the goal says), `powered(d)` is the gate for Pass B. See the questions.
+My reading of ambiguous lines (each is a constant or one function):
+- Core: 60 HP, in the starter body at index 2, kept mid-body by swapping with a plate. A cut takes it with everything behind it, then 100 ticks dark, then a new core replaces the plate nearest the middle (or grows at the tail). Not an orb.
+- Short = nimble: linear in length below 10 blocks, +1.0 rad/s turn and -20% collision circles at a lone head. A fresh 5 block dragon already gets about half, so the baseline moves a little.
+- Spread: 0.05 rad between neighbouring barrels, symmetric around the aim. Turret 5 rad/s.
+- Damage falloff (optional): NOT built, it would change bot balance and the goal says optional.
+Created: `public/assets/icons/core.svg`.
+Changed: `sim.js` (core, `centerCore`, `rebuildCore`, `power`, nimble, `turnAim`, `spread`, exports `hitDragon`), `bot.js` (part targeting, sticky target, turret-aware firing, Hard coil), `render.js` (core glow, fanned barrels), `main.js` (core HUD slot), `index.html`, `style.css`, `CREDITS.md`, README, all docs, `tools/test-modules.mjs`.
+Testing done: `node tools/test-modules.mjs` all pass (core placement, outage, rebuild, armor rays, nimble, turret, spread, bot targeting, bot order: hard-medium 51-2, medium-easy 18-1, hard-easy 57-0 in 60 each). A real `render.js` frame rendered headless with @napi-rs/canvas and checked by eye (green core glow, fanned barrels).
+Measured, not assumed (100 to 150 duels each, small arena, no walls):
+- Body armor: a straight chain covers the rear 87 of 360 directions, a coil 184 (5 blocks), 265 (10), 215 (16), 120 (24). The body follows like a rope, it is not a tidy ring.
+- Hard bot armor: a first version (flee when the nose points at the foe) lost 10-42 against the same bot without it. Coil whenever in range lost up to 14-46. Narrow version (under 60% HP, target within 5 units) is even: 37-34 of 150. Shipped that one; it is NOT a proven improvement.
+- Part targeting: even against head-only bots (26-26, 25-21, 31-34, small samples, one run 13-32), even when both sides have 3 gun blocks. The target was flipping between blocks, so it is sticky now, which did not change the result. The base code already ends 55 of 80 Hard mirror duels in a draw (timeout), so this is not new.
+NOT tested: a human playtest, a real browser, GPU cost of the core glow, the outage on the HUD in a real match. Skins did not load in my render harness (no manifest), so the frame used the classic look.
+Known limitations: the 4 s quiet timer keeps running during the outage, so the outage adds only about 1 s of lost refill after the hit that caused it (one-line change to pause it); the Hard coil and part targeting are not shown to help in duels; damage falloff not built; nothing in the world shows the outage besides the HUD slot.
+Questions for you: (1) after the 5 s outage should the core be rebuilt, or should a core-less dragon stay without regen and skills until it grows one? (2) should the outage pause the shield quiet timer too (regen dark a full 5 s after the cut)? (3) keep Hard's coil and part targeting although duels show no gain, or switch them off (`armor: 0`, `parts: false`) until modules matter more?
+Next: playtest, answer the questions, then Pass B (skills on E) or Phase 2 (deploy).

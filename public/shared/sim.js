@@ -9,6 +9,7 @@ export const SPEED = 6;         // units per second, always moving forward
 export const HEAD_HP = 150;
 export const SEG_HP = 50;          // a module block (gun, rapid, missile pod, shield)
 export const PLATE_HP = 70;        // a plate: the starter filler, tougher than a module (the body is armor)
+export const CORE_HP = 60;         // the core: one per dragon, mid-body, a little tougher than a module (PROPOSED)
 // Drawn square sizes (render.js) and the collision circles that sit between inscribed and circumscribed.
 export const HEAD_SIDE = 0.95;
 export const SEG_SIDE = 0.7;
@@ -22,6 +23,11 @@ export const SEG_R = 0.4;
 export const GUN_LEN = 0.85;          // drawn barrel length from the block center (render.js); bullets spawn at its tip
 export const BULLET_R = 0.15;
 export const MAX_GUNS = 5;
+// Shooting depth: the turret (d.aim) turns toward the cursor (d.aimWant) at a limited speed, and every extra barrel fans
+// out a little more, so 5 barrels are a close-range shotgun and one barrel stays a rifle. Numbers PROPOSED.
+export const AIM_TURN = 5;               // rad/s the turret can turn (a 180 degree flick takes about 0.6 s)
+export const SPREAD = 0.05;              // rad between two neighbouring barrels (5 barrels = a 0.2 rad fan)
+export const spread = (j, n) => (j - (n - 1) / 2) * SPREAD;   // angle offset of barrel j of n, symmetric around the aim
 // Every projectile type has its own speed (units/s), range (units) and damage (times damageMult(d)). Shots hurt any
 // other dragon (shield first, then the block they touch). Walls are 3+ units thick, so a per-tick wall check cannot skip one.
 // Ranges are short on purpose (a bit under half the starting screen for basic shots) so guns cannot snipe across the map.
@@ -41,6 +47,15 @@ const SHIELD_REGEN = 5;               // HP per second (PROPOSED)
 export const VOLLEY_TICKS = 1000 / TICK_MS / 2.5;   // base fire rate: 2.5 volleys per second
 const RAPID_STEP = 0.1;               // +10% fire rate per Rapid orb
 export const MAX_RAPID = 5;                  // +50%
+// The core is a block (one per dragon, mid-body). It powers the head-shield refill now and the skills in Pass B. When a cut
+// takes it away the dragon goes dark for CORE_DARK ticks (no refill, no skills), then a new core is built in the middle of
+// what is left of the body.
+export const CORE_DARK = 100;    // ticks (5 s)
+// Short = nimble: below NIMBLE_LEN blocks a dragon turns faster (up to +NIMBLE_TURN rad/s at length 1) and its collision
+// circles shrink (up to -NIMBLE_HIT at length 1). Walls and drawing are unchanged. Softens the penalty of being cut.
+export const NIMBLE_LEN = 10;
+const NIMBLE_TURN = 1.0;
+const NIMBLE_HIT = 0.2;
 const SPACING = 0.8;            // distance between block centers
 export const START_LEN = 5;
 const TURN_MAX = 4.5;           // rad/s for a short dragon
@@ -59,13 +74,14 @@ const BULK_PER_BLOCK = 0.03;    // camera "bigness" grows 3% per block beyond th
 const KILL_FACTOR = 0.82;       // kill when head-to-block distance < this * (sum of radii): a bit forgiving
 const PICKUP_RANGE = 0.8;       // head to pickup distance that collects it (scaled with dragon size)
 const SAFE_SPAWN = 6;           // spawn at least this far from other dragons
-// Block types: 'head' (index 0), 'plate' (filler), and the four modules, which have the same names as the orbs they come
-// from: 'gun' (+1 barrel), 'rapid' (+10% fire rate), 'missile' (a missile pod, +1 per cast), 'shield' (+40 shield cap).
+// Block types: 'head' (index 0), 'plate' (filler), 'core' (power, one per dragon, not an orb), and the four modules, which
+// have the same names as the orbs they come from: 'gun' (+1 barrel), 'rapid' (+10% fire rate), 'missile' (a missile pod,
+// +1 per cast), 'shield' (+40 shield cap).
 // The head carries the base kit for free: 1 barrel and 1 missile per cast, so a cut can never leave a dragon unarmed.
 const TYPES = ['gun', 'rapid', 'shield', 'missile'];
 const MOD_CAP = { gun: MAX_GUNS - 1, rapid: MAX_RAPID, missile: MAX_MISSILES - 1, shield: MAX_SHIELD / SHIELD_STEP };   // blocks per type
 const PLATE_ORB = 0.5;                // chance that a plate (or the head) drops a random orb when it scatters
-const baseHp = (type) => (type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : SEG_HP);
+const baseHp = (type) => (type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : type === 'core' ? CORE_HP : SEG_HP);
 
 // Shards: small XP pickups with no name. More shards = higher level, more HP, more damage, bigger body.
 const FRAGS_PER_LEVEL = 10;
@@ -78,7 +94,11 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randomColor = () => `hsl(${Math.floor(rand(0, 360))} 85% 60%)`;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
-const turnRate = (len) => Math.max(TURN_MIN, TURN_MAX - TURN_LOSS * len);
+// 0 at NIMBLE_LEN blocks or more, 1 for a lone head: how "short" a dragon is.
+export const nimbleOf = (d) => Math.min(1, Math.max(0, (NIMBLE_LEN - d.body.length) / (NIMBLE_LEN - 1)));
+const turnRate = (d) => Math.max(TURN_MIN, TURN_MAX - TURN_LOSS * d.body.length) + NIMBLE_TURN * nimbleOf(d);
+// Size of the collision circles (shots, ramming): shard size, a bit smaller for a short dragon.
+export const hitK = (d) => scaleOf(d) * (1 - NIMBLE_HIT * nimbleOf(d));
 const hpMult = (level) => 1 + HP_PER_LEVEL * level;
 
 // Everything a dragon's modules give, counted from its blocks. Nothing is stored, so a cut recomputes it by itself.
@@ -94,6 +114,9 @@ export function statsOf(d) {
 }
 // The blocks that carry a barrel: the head and every gun block (at most MAX_GUNS).
 export const barrelsOf = (d) => d.body.filter((b, i) => i === 0 || b.type === 'gun').slice(0, MAX_GUNS);
+export const hasCore = (d) => d.body.some((b) => b.type === 'core');
+// Is the core up? Regen needs it, and so will the skills (Pass B).
+export const powered = (d) => d.dark <= 0;
 
 export const scaleOf = (d) => 1 + SCALE_PER_FRAG * Math.min(d.frags, MAX_FRAGS);
 export const damageMult = (d) => 1 + DMG_PER_LEVEL * d.level;
@@ -150,7 +173,7 @@ export function addDragon(s, id, name, color, look) {
     const angle = Math.atan2(s.h / 2 - y, s.w / 2 - x);   // face the middle of the map
     const body = Array.from({ length: START_LEN }, (_, i) => {
       const bx = x - Math.cos(angle) * SPACING * i, by = y - Math.sin(angle) * SPACING * i;
-      const type = i === 0 ? 'head' : 'plate', hp = baseHp(type);   // starter body: a head and plates
+      const type = i === 0 ? 'head' : i === 2 ? 'core' : 'plate', hp = baseHp(type);   // starter body: head, plate, core, plate, plate
       return { x: bx, y: by, px: bx, py: by, hp, max: hp, type };
     });
     if (body.some((seg) => hitsWall(s, seg.x, seg.y, HEAD_R + 1))) continue;
@@ -159,7 +182,7 @@ export function addDragon(s, id, name, color, look) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < SAFE_SPAWN));
     if (crowded) continue;
-    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, frags: 0, level: 0, look, body };
+    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, dark: 0, frags: 0, level: 0, look, body };
     return s.dragons[id];
   }
 }
@@ -177,7 +200,7 @@ export function spawnPickup(s, type) {
 
 // inputs: { [dragonId]: { angle, aim, fire } }
 //   angle = radians the dragon should turn toward (undefined = keep heading)
-//   aim   = world radians from the head toward the cursor (undefined = keep the last aim)
+//   aim   = world radians from the head toward the cursor (undefined = keep the last aim). The turret follows it at AIM_TURN
 //   fire  = true while the fire button is held (undefined = keep the last state)
 //   cast  = true while the missile button (right click) is held (undefined = keep the last state)
 // s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, hit, grind, cut, death, pickup, level, scrape)
@@ -190,7 +213,8 @@ export function step(s, inputs = {}) {
     if (!d.alive) return;
     const inp = inputs[id] || {};
     if (Number.isFinite(inp.angle)) d.target = inp.angle;   // ignores NaN, strings, undefined
-    if (Number.isFinite(inp.aim)) d.aim = inp.aim;
+    if (Number.isFinite(inp.aim)) d.aimWant = inp.aim;
+    turnAim(d);
     if (typeof inp.fire === 'boolean') d.fire = inp.fire;
     if (typeof inp.cast === 'boolean') d.cast = inp.cast;
     moveDragon(s, d);
@@ -205,6 +229,7 @@ export function step(s, inputs = {}) {
     collect(s, d);
     fire(s, id, d);
     launch(s, id, d);
+    power(s, d);
     regen(d);
   }
 }
@@ -251,11 +276,11 @@ function along(b, x, y) {
 
 // The first block of another dragon that the bullet's last step passed through (swept, so a fast shot cannot skip a
 // block). A block counts at where it is now and where it was one tick ago. The owner is never hit.
-function hitDragon(s, b) {
+export function hitDragon(s, b) {          // exported for tools/test-modules.mjs (the armor tests)
   let best;
   for (const [id, o] of Object.entries(s.dragons)) {
     if (!o.alive || id === b.owner) continue;
-    const k = scaleOf(o);
+    const k = hitK(o);
     o.body.forEach((seg, i) => {
       for (const [x, y] of [[seg.x, seg.y], [seg.px, seg.py]]) {
         const t = along(b, x, y);
@@ -286,11 +311,43 @@ function hurt(d, seg, amount) {
   seg.hp -= amount;
 }
 
-// After SHIELD_DELAY quiet ticks the shield refills toward its cap (the shield blocks that are left).
+// After SHIELD_DELAY quiet ticks the shield refills toward its cap (the shield blocks that are left), but only while the
+// core is up. The quiet timer keeps counting during an outage.
 function regen(d) {
   if (d.sdelay > 0) { d.sdelay--; return; }
   const cap = statsOf(d).shieldMax;
-  if (d.shield < cap) d.shield = Math.min(cap, d.shield + SHIELD_REGEN * DT);
+  if (powered(d) && d.shield < cap) d.shield = Math.min(cap, d.shield + SHIELD_REGEN * DT);
+}
+
+// The core outage counts down. When it ends a new core is built in the middle of what is left (see rebuildCore).
+function power(s, d) {
+  if (d.dark > 0 && --d.dark === 0 && !hasCore(d)) rebuildCore(d);
+}
+
+// A new core: the plate nearest the middle of the body turns into one. No plate left (all modules, or a lone head)
+// = a core block grows at the tail instead.
+function rebuildCore(d) {
+  const mid = d.body.length >> 1;
+  let best = -1;
+  d.body.forEach((b, i) => { if (i && b.type === 'plate' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i; });
+  if (best < 0) { growTail(d, 'core'); return; }
+  const max = Math.round(CORE_HP * hpMult(d.level));
+  Object.assign(d.body[best], { type: 'core', hp: max, max });
+}
+
+// Keep the core mid-body: when the middle block is a plate, the core and that plate swap type and HP (nothing moves, and
+// modules never move). Called after the body grows or is cut.
+function centerCore(d) {
+  const c = d.body.findIndex((b) => b.type === 'core'), m = Math.max(1, d.body.length >> 1);
+  if (c < 0 || c === m || d.body[m]?.type !== 'plate') return;
+  const [core, plate] = [d.body[c], d.body[m]];
+  for (const k of ['type', 'hp', 'max']) [core[k], plate[k]] = [plate[k], core[k]];
+}
+
+// The turret turns toward the wanted aim at AIM_TURN, so a flick of the mouse is not an instant 180 degree turn.
+function turnAim(d) {
+  const max = AIM_TURN * DT;
+  d.aim += Math.max(-max, Math.min(max, angleDiff(d.aim, d.aimWant)));
 }
 
 // Find the surface the projectile hit (bisect the last step) and report it.
@@ -316,17 +373,18 @@ function shoot(s, id, d, kind, x, y, a, extra = {}) {
     ttl: ttlOf(w), life: ttlOf(w), dmg: w.dmg * damageMult(d), ...extra });
 }
 
-// Hold fire: one bullet per barrel (head + gun blocks), from the tip of each barrel, along the aim.
+// Hold fire: one bullet per barrel (head + gun blocks), from the tip of each barrel, along the aim fanned out by `spread`.
 function fire(s, id, d) {
   d.reload = Math.max(d.reload - 1, -1);                 // floor of -1 so a long pause does not store a burst
   if (!d.fire || d.reload > 0) return;
   d.reload += VOLLEY_TICKS / (1 + RAPID_STEP * statsOf(d).rapid);
-  const k = scaleOf(d), cos = Math.cos(d.aim), sin = Math.sin(d.aim);
-  for (const seg of barrelsOf(d)) {
-    const x = seg.x + cos * GUN_LEN * k, y = seg.y + sin * GUN_LEN * k;
-    shoot(s, id, d, 'basic', x, y, d.aim);
-    s.events.push({ t: 'muzzle', x, y, a: d.aim, c: d.color });
-  }
+  const k = scaleOf(d), barrels = barrelsOf(d);
+  barrels.forEach((seg, j) => {
+    const a = d.aim + spread(j, barrels.length);
+    const x = seg.x + Math.cos(a) * GUN_LEN * k, y = seg.y + Math.sin(a) * GUN_LEN * k;
+    shoot(s, id, d, 'basic', x, y, a);
+    s.events.push({ t: 'muzzle', x, y, a, c: d.color });
+  });
 }
 
 // Right click: a salvo of missiles from the head, spread a little, then a cooldown.
@@ -345,7 +403,7 @@ function launch(s, id, d) {
 
 function moveDragon(s, d) {
   for (const seg of d.body) { seg.px = seg.x; seg.py = seg.y; }
-  const max = turnRate(d.body.length) * DT;
+  const max = turnRate(d) * DT;
   d.angle += Math.max(-max, Math.min(max, angleDiff(d.angle, d.target)));
   const head = d.body[0], v = SPEED * DT * (d.grind ? GRIND_SLOW : 1);
   head.x += Math.cos(d.angle) * v;
@@ -371,11 +429,11 @@ function moveDragon(s, d) {
 
 // Death: head HP at 0 (shots, grinding), or the head touching any OTHER dragon's block. No self-collision.
 function isDead(d, alive) {
-  const h = d.body[0], hr = HEAD_R * scaleOf(d);
+  const h = d.body[0], hr = HEAD_R * hitK(d);
   if (h.hp <= 0) return true;
   return alive.some((o) => {
     if (o === d) return false;
-    const k = scaleOf(o);
+    const k = hitK(o);
     return o.body.some((seg, i) => dist(h.x, h.y, seg.x, seg.y) < KILL_FACTOR * (hr + (i ? SEG_R : HEAD_R) * k));
   });
 }
@@ -408,10 +466,13 @@ function scatter(s, d) {
 function cutDead(s, d) {
   const i = d.body.findIndex((seg, n) => n > 0 && seg.hp <= 0);
   if (i < 0) return;
+  const hadCore = hasCore(d);
   s.events.push({ t: 'cut', x: d.body[i].x, y: d.body[i].y, c: d.color, k: scaleOf(d) });
   drop(s, d, d.body.slice(i));
   d.body.length = i;
   d.shield = Math.min(d.shield, statsOf(d).shieldMax);     // a cut shield block takes its HP with it
+  if (hadCore && !hasCore(d)) d.dark = CORE_DARK;          // the core went with the cut: no shield refill, no skills for 5 s
+  centerCore(d);
 }
 
 function collect(s, d) {
@@ -425,6 +486,7 @@ function collect(s, d) {
     // every orb adds a block at the tail, of its own type; at the cap for that type it is only a plate (modules never exceed the caps)
     const type = d.body.filter((b) => b.type === p.type).length < MOD_CAP[p.type] ? p.type : 'plate';
     growTail(d, type);
+    centerCore(d);
     if (type === 'shield') d.shield = Math.min(statsOf(d).shieldMax, d.shield + SHIELD_STEP);   // a fresh shield block comes charged
   }
 }

@@ -3,7 +3,7 @@
 // under dragons and orbs, two layers of drifting embers that move faster than the floor, and a vignette.
 // Dragon blocks, barrels, bullets and missiles are sprites (public/assets/sprites): the Kenney hull and bullets plus our own
 // bundle. Each dragon carries a cosmetic `look` (skin, gun, bullet, missile ids, see looks.js) that picks its images.
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, WEAPONS, scaleOf, bulkOf, barrelsOf } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, WEAPONS, scaleOf, bulkOf, barrelsOf, spread } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
@@ -26,7 +26,7 @@ const lastView = { camX: 0, camY: 0, size: 40 };   // camera of the last drawn f
 // ---- icons (own SVGs for orbs, HUD and bots; the floor emblem is game-icons.net CC BY 3.0, see public/assets/CREDITS.md) ----
 // Each SVG is drawn once into a small canvas so drawing it every frame stays cheap.
 const icons = {};
-for (const name of ['gun', 'rapid', 'shield', 'missile', 'bot', 'dragon']) {
+for (const name of ['gun', 'rapid', 'shield', 'missile', 'core', 'bot', 'dragon']) {
   const img = new Image();
   img.onload = () => {
     const px = name === 'dragon' ? 512 : 64;
@@ -158,10 +158,18 @@ function block(ctx, look, color, x, y, side, angle, head) {
   else sprite(ctx, im, x, y, side * SKIN_BODY, side * SKIN_BODY, angle + Math.PI / 2);
 }
 
-// Module blocks get a rim in the color of their HUD slot and a small icon, so you can read what each block is.
-const MODULE = { gun: '#ff6b5e', rapid: '#ffd27a', missile: '#ff9a3c', shield: '#6fd8ff' };
-function moduleMark(ctx, type, x, y, side, angle, size) {
+// Module blocks get a rim in the color of their HUD slot and a small icon, so you can read what each block is. The core
+// also pulses with a soft green glow (a smaller halo when the Glow setting is off), so you can see where it sits.
+const MODULE = { gun: '#ff6b5e', rapid: '#ffd27a', missile: '#ff9a3c', shield: '#6fd8ff', core: '#7dffb2' };
+function moduleMark(ctx, type, x, y, side, angle, size, glow, now) {
   if (!MODULE[type]) return;
+  if (type === 'core') {
+    const r = side * (glow ? 1.6 : 0.9), g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(125,255,178,${0.55 + 0.25 * Math.sin(now / 280)})`);
+    g.addColorStop(1, 'rgba(125,255,178,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
@@ -396,7 +404,7 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
       ctx.fillStyle = d.color;
       block(ctx, look, d.color, sx(pts[i].x), sy(pts[i].y), side, angle, i === 0);
       ctx.shadowBlur = 0;
-      if (i) moduleMark(ctx, d.body[i].type, sx(pts[i].x), sy(pts[i].y), side, angle, size);
+      if (i) moduleMark(ctx, d.body[i].type, sx(pts[i].x), sy(pts[i].y), side, angle, size, glow, now);
     }
     ctx.shadowBlur = 0;
     if (!pts.length) continue;
@@ -406,12 +414,13 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
 
     const kick = Math.max(0, d.reload - (VOLLEY_TICKS - 3)) / 3;   // recoil for about 3 ticks after a volley
     const gunImg = img(fileOf('gun', look.gun)) || img('cannon.svg');
-    for (const seg of barrelsOf(d)) {                   // a barrel on the head and on every gun block, pointing at the aim, over the eyes
+    const barrels = barrelsOf(d);
+    barrels.forEach((seg, j) => {                       // a barrel on the head and on every gun block, pointing along the turret fanned by `spread`, over the eyes
       const p = pos(seg), len = GUN_LEN * k * size;
       const w = gunImg ? (len * gunImg.width) / gunImg.height : len * 0.4;
       ctx.save();
       ctx.translate(sx(p.x), sy(p.y));
-      ctx.rotate(d.aim + Math.PI / 2);
+      ctx.rotate(d.aim + spread(j, barrels.length) + Math.PI / 2);
       ctx.translate(0, kick * 0.14 * size * k);
       if (gunImg) ctx.drawImage(gunImg, -w / 2, -len, w, len);
       else { ctx.fillStyle = '#c8b88c'; ctx.fillRect(-w / 2, -len, w, len); }
@@ -420,7 +429,7 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
       ctx.strokeStyle = d.color;
       ctx.lineWidth = Math.max(1.5, size * 0.05);
       ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), size * 0.17 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
+    });
 
     if (d.shield > 0) {                                 // shield: a pulsing ring, thicker with more shield HP
       ctx.strokeStyle = '#6fd8ff';

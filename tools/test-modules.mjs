@@ -1,6 +1,7 @@
-// Pass A tests (typed blocks, head shield, stats from blocks, real loot). Run from the repo root: node tools/test-modules.mjs
+// Pass A tests (typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
+// bots). Run from the repo root: node tools/test-modules.mjs
 // No dependencies. Exits with code 1 if anything fails.
-import { createState, addDragon, step, statsOf, barrelsOf, SHIELD_DELAY, MAX_GUNS, PLATE_HP, SEG_HP, HEAD_HP } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, CORE_DARK, AIM_TURN, SPREAD, NIMBLE_LEN } from '../public/shared/sim.js';
 import { newBot, botInput } from '../public/shared/bot.js';
 
 let fails = 0;
@@ -14,10 +15,11 @@ function setup(types = [], id = 'a') {
   d.angle = d.target = 0;
   const all = ['head', ...types];
   d.body = all.map((type, i) => {
-    const hp = type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : SEG_HP;
+    const hp = type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : type === 'core' ? CORE_HP : SEG_HP;
     const x = 200 - 0.8 * i;
     return { x, y: 200, px: x, py: 200, hp, max: hp, type };
   });
+  d.aim = d.aimWant = 0;
   return { s, d };
 }
 // Put the orb of `type` on the head and step once.
@@ -40,8 +42,9 @@ const types = (d) => d.body.map((b) => b.type);
 {
   const s = createState(200, 150, []);
   const d = addDragon(s, 'a', 'A', '#f00', { skin: 'tiger' });
-  ok(types(d).join() === 'head,plate,plate,plate,plate', 'starter body is a head and 4 plates');
-  ok(d.body[0].hp === HEAD_HP && d.body.slice(1).every((b) => b.hp === PLATE_HP && b.max === PLATE_HP), 'head 150 HP, plates 70 HP');
+  ok(types(d).join() === 'head,plate,core,plate,plate', 'starter body is a head, a plate, the core, 2 plates (core mid-body)');
+  ok(d.body[0].hp === HEAD_HP && d.body.filter((b) => b.type === 'plate').every((b) => b.hp === PLATE_HP && b.max === PLATE_HP) && d.body[2].hp === CORE_HP, 'head 150 HP, plates 70 HP, core 60 HP');
+  ok(hasCore(d) && powered(d) && d.dark === 0 && d.aimWant === d.aim, 'a fresh dragon has a core, is powered, and its turret points where it wants');
   ok(PLATE_HP > SEG_HP, 'a plate is tougher than a module');
   const st = statsOf(d);
   ok(st.guns === 1 && st.rapid === 0 && st.missiles === 1 && st.shieldMax === 0, 'base kit: 1 barrel, 1 missile, no rapid, no shield');
@@ -195,6 +198,238 @@ const types = (d) => d.body.map((b) => b.type);
   for (let i = 0; i < 10; i++) s.pickups.push({ x: d.body[0].x, y: d.body[0].y, type: 'frag', color: '#fff' });
   step(s);
   ok(d.level === 1 && d.body[1].max === Math.round(PLATE_HP * 1.1) && d.body[2].max === Math.round(SEG_HP * 1.1) && d.body[0].max === Math.round(HEAD_HP * 1.1), 'level 1: +10% max HP per block type (head 165, plate 77, module 55)');
+}
+
+
+// ---- core: mid-body, outage after a cut, rebuild ----
+{
+  const { s, d } = setup(['plate', 'core', 'plate', 'plate']);          // head, plate, core, plate, plate
+  d.body[2].hp = 20;                                                   // a damaged core keeps its HP when it moves
+  eat(s, d, 'gun');
+  ok(types(d).join() === 'head,plate,plate,core,plate,gun', 'the core moves toward the middle when the body grows (modules stay put)');
+  ok(d.body[3].hp === 20 && d.body[2].hp === PLATE_HP, 'it takes its HP with it');
+  eat(s, d, 'shield'); eat(s, d, 'rapid');
+  ok(types(d).join() === 'head,plate,plate,plate,core,gun,shield,rapid' && d.body.findIndex((b) => b.type === 'core') === d.body.length >> 1, 'and stays at body.length / 2');
+  const { s: s2, d: e } = setup(['gun', 'core', 'gun', 'gun']);        // the middle block is a module: nothing moves
+  eat(s2, e, 'plate');
+  ok(types(e).join() === 'head,gun,core,gun,gun,plate', 'a module is never swapped out of the middle');
+  const { s: s3, d: f } = setup(['plate', 'core', 'plate', 'plate']);
+  for (let i = 0; i < 10; i++) s3.pickups.push({ x: f.body[0].x, y: f.body[0].y, type: 'frag', color: '#fff' });
+  step(s3);
+  ok(f.level === 1 && f.body[2].max === Math.round(CORE_HP * 1.1), 'level 1 raises the core to 66 HP like any other block');
+}
+{
+  // the outage: the core is cut, the shield refill is dark for 5 s, then a new core is built
+  const mk = () => { const r = setup(['shield', 'core', 'plate', 'plate']); r.d.shield = 20; r.d.sdelay = 0; return r; };
+  const { s: ctl, d: c } = mk();
+  for (let i = 0; i < 10; i++) step(ctl);
+  ok(c.shield > 20, 'control: with the core up the shield refills right away (sdelay 0)');
+  const { s, d } = mk();
+  d.body[2].hp = 0;                                                    // the core: it and everything behind it are cut
+  step(s);
+  ok(types(d).join() === 'head,shield' && !hasCore(d) && !powered(d), 'cutting the core cuts everything behind it and goes dark');
+  ok(d.dark >= CORE_DARK - 2 && d.dark <= CORE_DARK, `the outage lasts about ${CORE_DARK} ticks (5 s)`);
+  for (let i = 0; i < 95; i++) step(s);
+  ok(near(d.shield, 20) && !hasCore(d), 'core cut disables regen: the shield does not refill during the outage');
+  for (let i = 0; i < 20; i++) step(s);
+  ok(hasCore(d) && powered(d) && types(d).join() === 'head,shield,core', 'after the outage a new core is built (a block grows at the tail when no plate is left)');
+  ok(d.shield > 20, 'and the refill is back');
+  ok(!s.pickups.some((p) => p.type === 'core') && s.pickups.some((p) => p.type === 'frag'), 'the cut core block drops shards (and maybe a random orb), never a "core" orb');
+}
+{
+  const { s, d } = setup(['plate', 'plate', 'core', 'plate']);        // head, p, p, core, p: cut at the core, 2 plates are left
+  d.body[3].hp = 0;
+  step(s);
+  for (let i = 0; i < CORE_DARK + 2; i++) step(s);
+  ok(types(d).join() === 'head,core,plate' && d.body[1].hp === CORE_HP, 'the new core replaces the plate nearest the middle, with fresh core HP');
+  const { s: s2, d: g } = setup(['plate', 'core', 'plate']);
+  const foe = addDragon(s2, 'f', 'F', '#0f0');
+  foe.body.forEach((b) => { b.x = b.px = 10; b.y = b.py = 10; });
+  shootAt(s2, 'f', g.body[2], 'basic', 100);                          // a real shot kills the core block
+  ok(!hasCore(g) && g.dark > 0, 'a shot that kills the core triggers the outage the same way');
+}
+
+// ---- body as armor: a shot hits the first block it touches ----
+// Frozen dragon (no stepping): rays fly at the head from every direction in 0.6 unit steps like real bullets, hitDragon tells
+// which block they touch first.
+function frozen(len) {
+  const s = createState(400, 400, []);
+  const d = addDragon(s, 'a', 'A', '#f00');
+  d.body = Array.from({ length: len }, (_, i) => {
+    const hp = i ? PLATE_HP : HEAD_HP, x = 200 - 0.8 * i;
+    return { x, y: 200, px: x, py: 200, hp, max: hp, type: i ? 'plate' : 'head' };
+  });
+  d.angle = d.target = 0;
+  return { s, d };
+}
+function rays(s, d, from = 0, to = 360, R = 8) {
+  const h = d.body[0];
+  let headFirst = 0, bodyFirst = 0;
+  for (let k = from; k < to; k++) {
+    const a = (k * Math.PI) / 180;
+    let x = h.x + Math.cos(a) * R, y = h.y + Math.sin(a) * R, got = null;
+    for (let i = 0; i < Math.ceil(R / 0.6) + 4 && !got; i++) {
+      const b = { px: x, py: y, x: x - Math.cos(a) * 0.6, y: y - Math.sin(a) * 0.6, r: 0.15, owner: 'foe' };
+      got = hitDragon(s, b); x = b.x; y = b.y;
+    }
+    if (got && got.seg === h) headFirst++; else if (got) bodyFirst++;
+  }
+  return { headFirst, bodyFirst };
+}
+{
+  const { s, d } = frozen(10);
+  const rear = rays(s, d, 150, 211), front = rays(s, d, -29, 30);
+  ok(rear.headFirst === 0 && rear.bodyFirst === 61, 'straight chain: every shot from the rear arc (60 degrees) hits a body block first, never the head');
+  ok(front.bodyFirst === 0 && front.headFirst === 59, 'and every shot from the front arc hits the head');
+  const straight = rays(s, d);
+  // a bullet flying along the chain from behind eats the TAIL END first
+  const b = { px: 190, py: 200, x: 190.6, y: 200, r: 0.15, owner: 'foe' };
+  let got = null;
+  for (let i = 0; i < 30 && !got; i++) { got = hitDragon(s, b); b.px = b.x; b.x += 0.6; }
+  ok(got && got.seg === d.body.at(-1), 'a shot along the chain from behind hits the last block, not the head');
+
+  // a coil: the dragon circles for 150 ticks, then it is frozen and shot at from all around
+  const cov = [];
+  for (const len of [5, 10, 16, 24]) {
+    const { s: cs, d: c } = frozen(len);
+    for (let i = 0; i < 150; i++) { c.target = c.angle + 1; step(cs); }
+    for (const b of c.body) { b.px = b.x; b.py = b.y; }
+    cov.push([len, rays(cs, c).bodyFirst]);
+  }
+  console.log(`armor coverage, directions out of 360 where a body block is hit before the head: straight chain ${straight.bodyFirst}; coil `
+    + cov.map(([l, n]) => `${l} blocks ${n}`).join(', '));
+  ok(cov.find(([l]) => l === 10)[1] > 180 && cov.find(([l]) => l === 16)[1] > 180, 'a coiled dragon of 10 to 16 blocks covers more than half of all directions');
+  ok(cov.every(([, n]) => n > straight.bodyFirst), 'every coil covers more directions than a straight chain does');
+}
+{
+  // in the real step(): a shot from behind chews the tail, the head is untouched
+  const { s, d } = setup(['plate', 'plate', 'plate', 'plate']);
+  const foe = addDragon(s, 'f', 'F', '#0f0');
+  foe.body.forEach((b) => { b.x = b.px = 10; b.y = b.py = 10; });
+  const tail = d.body.at(-1);
+  s.bullets.push({ x: tail.x - 1, px: tail.x - 1.6, y: 200, py: 200, vx: 0.6, vy: 0, r: 0.15, owner: 'f', kind: 'basic', ttl: 50, life: 50, dmg: 10 });
+  for (let i = 0; i < 10; i++) step(s);
+  ok(d.body[0].hp === HEAD_HP && near(tail.hp, PLATE_HP - 10), 'step(): a bullet from behind hurts the tail block, the head stays at full HP');
+}
+
+// ---- short = nimble ----
+{
+  ok(near(nimbleOf({ body: new Array(1) }), 1) && nimbleOf({ body: new Array(NIMBLE_LEN) }) === 0 && nimbleOf({ body: new Array(30) }) === 0, 'nimble is 1 for a lone head, 0 from 10 blocks up');
+  const turned = (plates) => {
+    const { s, d } = setup(Array(plates).fill('plate'));
+    d.target = Math.PI / 2;
+    step(s);
+    return d.angle;
+  };
+  const long = turned(19), short = turned(1);
+  ok(near(long, (4.5 - 0.04 * 20) * 0.05, 1e-9), 'a long dragon (20 blocks) turns as before: 0.185 rad per tick');
+  ok(short > long * 1.3, `a cut dragon (2 blocks) turns faster: ${short.toFixed(3)} vs ${long.toFixed(3)} rad per tick`);
+  // hitbox: a shot passes the head at 0.6 units, it hits a normal dragon but misses a short one
+  const graze = (len) => {
+    const s = createState(400, 400, []);
+    const d = addDragon(s, 'a', 'A', '#f00');
+    d.body = Array.from({ length: len }, (_, i) => ({ x: 50, y: 50 + 0.8 * i, px: 50, py: 50 + 0.8 * i, hp: 100, max: 100, type: i ? 'plate' : 'head' }));
+    return hitDragon(s, { px: 49.7, py: 49.4, x: 50.3, y: 49.4, r: 0.15, owner: 'foe' });
+  };
+  ok(graze(12) && !graze(2), 'a graze at 0.6 units hits a 12 block dragon and misses a 2 block one (smaller hitbox)');
+  const { d: a } = frozen(2), { d: b } = frozen(12);
+  ok(hitK(a) < hitK(b) && near(hitK(b), 1), 'hitK: smaller for the short dragon, exactly 1 for a long one');
+}
+
+// ---- shooting depth: turret turn rate, spread ----
+{
+  const { s, d } = setup([]);
+  step(s, { a: { aim: Math.PI } });
+  ok(near(d.aim, AIM_TURN * 0.05, 1e-9) && near(d.aimWant, Math.PI), `the turret does not snap: ${AIM_TURN} rad/s = 0.25 rad per tick`);
+  for (let i = 0; i < 11; i++) step(s);
+  ok(near(d.aim, 12 * AIM_TURN * 0.05, 1e-9), 'it keeps turning at the same speed (12 ticks = 3.0 rad)');
+  step(s); step(s);
+  ok(near(d.aim, Math.PI, 1e-9), 'and arrives after 13 ticks (a 180 degree flick takes about 0.65 s)');
+  const { s: s2, d: e } = setup([]);
+  step(s2, { a: { aim: -3 } });
+  ok(near(e.aim, -AIM_TURN * 0.05, 1e-9), 'it takes the short way round (negative here)');
+  const { s: s3, d: f } = setup([]);
+  f.fire = true;
+  step(s3, { a: { aim: Math.PI } });
+  const v = s3.bullets[0], ang = Math.atan2(v.vy, v.vx);
+  ok(near(ang, 0.25, 1e-6), 'a shot flies along the turret (0.25 rad), not along the cursor (PI)');
+}
+{
+  const fireAngles = (types) => {
+    const { s, d } = setup(types);
+    d.fire = true;
+    step(s);
+    return s.bullets.map((b) => Math.atan2(b.vy, b.vx)).sort((a, b) => a - b);
+  };
+  const one = fireAngles([]);
+  ok(one.length === 1 && near(one[0], 0, 1e-9), '1 barrel: no spread, the shot flies exactly along the aim');
+  const five = fireAngles(['gun', 'gun', 'gun', 'gun']);
+  ok(five.length === 5 && five.every((a, i) => near(a, (i - 2) * SPREAD, 1e-9)), `5 barrels fan out ${SPREAD} rad apart (-0.1 .. +0.1)`);
+  ok(near(spread(0, 1), 0) && near(spread(0, 2), -SPREAD / 2) && near(spread(1, 2), SPREAD / 2), 'spread() is symmetric around the aim');
+  const hits = (R) => five.filter((a) => R * Math.abs(Math.sin(a)) < 0.55).length;   // lateral miss distance vs block radius 0.4 + bullet 0.15
+  ok(hits(5) === 5 && hits(8) === 3 && hits(15) === 1, `a close-range shotgun: 5 of 5 shots on a target at 5 units, ${hits(8)} at 8, ${hits(15)} at 15 (angles only)`);
+}
+
+// ---- bots: parts first on Medium and Hard, head on Easy; Hard coils up when wounded and close ----
+{
+  const arena = (foeTypes, foeAngle = Math.PI / 2, foeX = 110) => {
+    const s = createState(200, 150, []);
+    const me = addDragon(s, 'b', 'B', '#f00'), foe = addDragon(s, 'f', 'F', '#0f0');
+    me.body.forEach((b, i) => { b.x = b.px = 100 - 0.8 * i; b.y = b.py = 100; });
+    me.angle = me.target = 0;
+    const dir = foeAngle === Math.PI / 2 ? [0, -1] : [1, 0];                 // body trails behind the head
+    foe.body = foeTypes.map((type, i) => {
+      const x = foeX + dir[0] * 0.8 * i, y = 100 + dir[1] * 0.8 * i;
+      return { x, y, px: x, py: y, hp: 50, max: 50, type };
+    });
+    foe.angle = foe.target = foeAngle;
+    return { s, me, foe };
+  };
+  const mean = (level, foeTypes, ...rest) => {
+    let sum = 0, tb;
+    for (let i = 0; i < 400; i++) {
+      const { s } = arena(foeTypes, ...rest);
+      const bot = newBot(level);
+      bot.t = bot.cfg.think - 1;                                           // decide on this call
+      sum += botInput(s, 'b', bot).aim;
+      tb = bot.tb;
+    }
+    return { m: sum / 400, tb };
+  };
+  const exposed = ['head', 'plate', 'gun', 'plate', 'core'];              // foe heading +y, body trailing to -y: the gun block sits at (110, 98.4)
+  const toGun = Math.atan2(-1.6, 10);
+  const easy = mean('easy', exposed), med = mean('medium', exposed), hard = mean('hard', exposed);
+  ok(Math.abs(easy.m) < 0.06, `Easy aims at the head (mean aim ${easy.m.toFixed(3)}, head is at 0)`);
+  ok(Math.abs(med.m - toGun) < 0.03 && Math.abs(hard.m - toGun) < 0.03, `Medium and Hard aim at the gun block (${med.m.toFixed(3)} / ${hard.m.toFixed(3)}, gun is at ${toGun.toFixed(3)})`);
+  {
+    const { s } = arena(exposed), bot = newBot('medium'); bot.t = bot.cfg.think - 1;
+    botInput(s, 'b', bot);
+    ok(bot.tb === s.dragons.f.body[2], 'the target is the frontmost gun block or core (the gun block, before the core)');
+    s.dragons.f.body[3].type = 'gun'; bot.tb = s.dragons.f.body[3]; bot.t = bot.cfg.think - 1;
+    botInput(s, 'b', bot);
+    ok(bot.tb === s.dragons.f.body[3], 'a valid target is kept (no flipping between blocks, the turret could never line up)');
+  }
+  {
+    const { s } = arena(['head', 'plate', 'core', 'plate'], 0, 110), bot = newBot('medium');      // foe heading +x, body trailing to +x: head and plate sit between us and the core
+    bot.t = bot.cfg.think - 1;
+    botInput(s, 'b', bot);
+    ok(bot.tb === undefined, 'a covered core is skipped: head and plate are on our line of fire, so the bot falls back to the head');
+  }
+  // Hard coils up when wounded and the target is close: a tight turn (1 rad off the heading) instead of the usual circling (1.4)
+  const turnOf = (level, hpFrac, dx) => {
+    let sum = 0;
+    for (let i = 0; i < 60; i++) {
+      const { s, me, foe } = arena(['head', 'plate', 'plate'], 0, 100 + dx);
+      me.body[0].hp = me.body[0].max * hpFrac;
+      const bot = newBot(level); bot.t = bot.cfg.think - 1;
+      sum += Math.abs(botInput(s, 'b', bot).angle);
+    }
+    return sum / 60;
+  };
+  ok(near(turnOf('hard', 0.5, 4), 1.0, 0.02), 'Hard, wounded (50%), target 4 units away: coils (turns 1.0 rad off its heading)');
+  ok(near(turnOf('hard', 1, 4), 1.4, 0.02), 'Hard at full HP circles as usual (1.4)');
+  ok(near(turnOf('hard', 0.5, 8), 1.4, 0.02), 'Hard, wounded but the target is 8 units away: no coil');
+  ok(near(turnOf('medium', 0.5, 4), 1.4, 0.02), 'Medium never coils');
 }
 
 // ---- bots still beat each other in order Hard > Medium > Easy ----
