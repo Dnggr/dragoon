@@ -8,6 +8,8 @@ No login: players are guests. Name, color and settings are saved in the browser 
 
 Screens: Main menu (Practice, Easy / Medium / Hard bots, Create Room, Join Room, Settings), Settings (name, color, glow), Game.
 
+Sprite bundle (own, CC0, not in the game yet): 16 dragon skins, 13 gun barrels, 12 bullets, 8 missiles in `public/assets/sprites/`. Look at them with `npx serve public` and open `/assets/sprites/preview.html`. Regenerate with `node tools/gen-sprites.mjs`.
+
 ## Docs (read these first, humans and AIs)
 | File | Purpose |
 |---|---|

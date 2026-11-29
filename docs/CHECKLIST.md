@@ -90,6 +90,16 @@ Not done: tileset sprites for floor and walls. Kenney CC0 packs ARE reachable fr
 - [ ] User playtest: grind damage and slowdown, range feel, bot difficulty (all numbers are constants in `sim.js` / `LEVELS` in `bot.js`)
 - [ ] Not built: losing a barrel when its block is cut, damage-taken screen feedback, bot kill counter
 
+### Art pass (user request, Session 12, assets built, NOT wired into the game, awaiting your look)
+- [x] 16 dragon skins, each a head + a body block (`sprites/skins/<id>_{head,body}.svg`): scale, plate, bone, ember, frost, toxic, circuit, obsidian, tiger, mech, royal, camo, leaf, wave, carbon, void. Pale on purpose, so `tint()` multiplies them by the player's color like the Kenney hull. Heads leave the eye zone clear: `render.js` still draws the two eyes
+- [x] 13 gun barrels (`sprites/guns/`): twin, rail, gatling, shotgun, plasma, flame, tesla, bone, mortar, needle, laser, brass, hydra (the existing `cannon.svg` stays the default). Same 30x60 box as `cannon.svg`, so each is a drop-in for `sprites.gun`
+- [x] 12 bullets (`sprites/bullets/`, tinted like `bulletSand1.png`): round, tracer, plasma, spike, arrow, crescent, flame, shard, bolt, beads, needle, comet
+- [x] 8 missiles (`sprites/missiles/`, fixed colors, drop-in for `bulletSand3.png`): rocket, torpedo, drone, firework, spear, comet, cluster, thorn
+- [x] `sprites/manifest.json` (ids, files, which categories are tinted), `sprites/preview.html` (all sprites on one page with a color picker), `tools/gen-sprites.mjs` (regenerates everything)
+- [ ] User check: open `/assets/sprites/preview.html`, say which skins / guns / bullets to keep, cut or redo
+- [ ] NOT built, needs your "go": wiring. Proposal: `skin`, `gun`, `bullet`, `missile` ids in Settings (`localStorage`) and on the dragon in `sim.js` (cosmetic only, so the server can relay them in Phase 3), `render.js` picks the sprite set per dragon, bots get random ones. Gun/bullet choice must stay cosmetic (same range, damage, hitbox) or it becomes balance work
+- [ ] Open question for Pass A: block types (gun, rapid, missile pod, shield, core) want their own look. These barrels could become the "gun block" variants, decide before wiring
+
 ### Phase 2: Deploy static client to Vercel
 - [ ] Push to GitHub, import in Vercel (Framework: Other, Output Directory `public`)
 Done when: the public URL runs Phase 1.

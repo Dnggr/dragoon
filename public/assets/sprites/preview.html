@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dragoon sprite preview</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14161d; color: #dfe3ee; font: 13px sans-serif; }
+  h2 { margin: 22px 0 8px; font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .card { background: #1e222c; border-radius: 8px; padding: 8px; text-align: center; min-width: 96px; }
+  .chain { display: flex; flex-direction: column; align-items: center; }
+  .chain canvas { display: block; }
+  #bar { position: sticky; top: 0; background: #14161d; padding: 6px 0; z-index: 1; }
+</style>
+<div id="bar">Dragon color: <input type="color" id="color" value="#e8453c"> (skins and bullets are multiplied by it, guns and missiles keep their own colors). Serve over http: <code>npx serve public</code>, open <code>/assets/sprites/preview.html</code></div>
+<div id="out"></div>
+<script type="module">
+const out = document.getElementById('out'), colorEl = document.getElementById('color');
+const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+
+// same trick as tint() in render.js: multiply by the color, then cut the transparent corners off again
+function tint(img, color, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h);
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0, w, h);
+  return c;
+}
+
+const m = await (await fetch('manifest.json')).json();
+const imgs = {};
+for (const cat of Object.values(m).filter((v) => v.items)) for (const it of cat.items) for (const k of ['file', 'head', 'body']) if (it[k]) imgs[it[k]] ??= await load(it[k]);
+
+function draw() {
+  const color = colorEl.value;
+  out.innerHTML = '';
+  const section = (title) => { out.insertAdjacentHTML('beforeend', `<h2>${title}</h2>`); const r = document.createElement('div'); r.className = 'row'; out.append(r); return r; };
+  const card = (row, name, ...els) => { const d = document.createElement('div'); d.className = 'card'; d.append(...els, Object.assign(document.createElement('div'), { textContent: name })); row.append(d); };
+  const cv = (img, w, h, tinted) => { const c = document.createElement('canvas'); c.width = w; c.height = h; if (img) c.getContext('2d').drawImage(tinted ? tint(img, color, w, h) : img, 0, 0, w, h); return c; };
+
+  let row = section(`Skins (${m.skins.items.length - 1} + classic): head 76 px, body blocks 56 px, spacing 64 px as in game`);
+  for (const s of m.skins.items) {
+    const chain = document.createElement('div'); chain.className = 'chain';
+    const head = imgs[s.head], body = imgs[s.body];
+    if (!head) continue;
+    chain.append(cv(head, 76, 76, true));
+    for (let i = 0; i < 4; i++) { const c = cv(body, 56, 56, true); c.style.marginTop = i ? '-8px' : '-14px'; chain.append(c); }   // body blocks overlap a little, like the real chain
+    // the two eyes render.js draws over the head
+    const hc = chain.firstChild.getContext('2d');
+    for (const x of [17.2, 46.8]) { hc.fillStyle = '#fff'; hc.beginPath(); hc.arc(x * 76 / 64, 17.2 * 76 / 64, 8 * 76 / 64, 0, 7); hc.fill(); hc.fillStyle = '#000'; hc.beginPath(); hc.arc(x * 76 / 64, 17.2 * 76 / 64 - 2, 4 * 76 / 64, 0, 7); hc.fill(); }
+    card(row, s.name, chain);
+  }
+  row = section(`Guns (${m.guns.items.length - 1} + cannon): muzzle up, 60 px long here (in game: GUN_LEN x size)`);
+  for (const g of m.guns.items) { const i = imgs[g.file]; if (i) card(row, g.name, cv(i, 60, 120, false)); }
+  row = section(`Bullets (${m.bullets.items.length - 1} + classic): tinted by the dragon color, drawn 0.3 x 0.8 units`);
+  for (const b of m.bullets.items) { const i = imgs[b.file]; if (i) card(row, b.name, cv(i, 36, 96, true)); }
+  row = section(`Missiles (${m.missiles.items.length - 1} + classic): fixed colors, drawn 0.4 x 1.4 units`);
+  for (const b of m.missiles.items) { const i = imgs[b.file]; if (i) card(row, b.name, cv(i, 48, 168, false)); }
+}
+colorEl.oninput = draw;
+draw();
+</script>
