@@ -1,5 +1,7 @@
 // Visual effects only. main.js feeds it the sim's per-tick `state.events`, render.js calls drawFx() every frame.
-// Particles live in world units and never touch the sim state. Sprites are Kenney CC0 (public/assets/sprites/fx).
+// Particles live in world units and never touch the sim state. Sprites are Kenney CC0 (public/assets/sprites/fx); the
+// animated pixel effects (bullet hit, dragon clash, boost jets) are pixelfx sprite sheets, MIT (public/assets/pixelfx).
+import { scaleOf } from './shared/sim.js';
 const MAX = 700;                       // hard cap so a long firefight cannot pile up particles
 const rand = (a, b) => a + Math.random() * (b - a);
 const parts = [];
@@ -12,7 +14,35 @@ for (const [name, file] of Object.entries({
   i.src = `assets/sprites/fx/${file}`;     // a missing sprite just means that particle draws as a dot
 }
 
-// kind: 'img' (sprite), 'spark' (streak), 'debris' (spinning square), 'ring', 'scorch' (mark left on a wall)
+// pixelfx (https://github.com/patch-gg/pixelfx, MIT): sheets made with `node tools/render.mjs <id> --sheet`. The .json has
+// meta.pixelfx = { fps, loop, frames, frameSize, pivot, columns }; the pivot is the effect's origin. A sheet that fails to
+// load just means the old particles are all you see.
+const sheets = {};
+for (const name of ['hit-spark', 'parry', 'jetpack']) {
+  fetch(`assets/pixelfx/${name}.json`).then((r) => r.json()).then((j) => {
+    const im = new Image();
+    im.onload = () => { sheets[name] = { im, ...j.meta.pixelfx }; };
+    im.src = `assets/pixelfx/${name}.png`;
+  }).catch(() => {});
+}
+// One frame of a sheet at time t (seconds), pivot at (x, y), rotated by rot, k = screen pixels per sheet pixel.
+function drawSheet(ctx, sh, t, x, y, rot, k) {
+  const f = Math.floor(t * sh.fps), n = sh.loop ? f % sh.frames : Math.min(f, sh.frames - 1);
+  const [w, h] = sh.frameSize, [px, py] = sh.pivot;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.imageSmoothingEnabled = false;          // keep the pixels crisp
+  ctx.drawImage(sh.im, (n % sh.columns) * w, Math.floor(n / sh.columns) * h, w, h, -px * k, -py * k, w * k, h * k);
+  ctx.restore();
+}
+// Play a one-shot sheet once at (x, y). k = world units per sheet pixel.
+function playSheet(name, x, y, rot, k) {
+  const sh = sheets[name];
+  if (sh) add({ kind: 'sheet', sheet: name, x, y, rot, s0: k, s1: k, life: sh.frames / sh.fps });
+}
+
+// kind: 'img' (sprite), 'sheet' (pixelfx animation), 'spark' (streak), 'debris' (spinning square), 'ring', 'scorch' (mark left on a wall)
 function add(p) {
   if (parts.length >= MAX) parts.shift();
   parts.push({ vx: 0, vy: 0, rot: 0, vr: 0, s0: 0.3, s1: 0.3, a: 1, add: false, under: false, color: '#fff', ...p, t: 0 });
@@ -83,6 +113,7 @@ const HANDLERS = {
   },
   // a shot hit a dragon: a white-hot flash and sparks (cyan ring and sparks when the shield took it)
   hit(e) {
+    playSheet('hit-spark', e.x, e.y, e.a + Math.PI, 0.018);        // the ray points back at the shooter
     add({ kind: 'img', img: 'burst', x: e.x, y: e.y, life: 0.12, s0: 0.25, s1: 0.8, a: 0.9, add: true, rot: rand(0, 6.3) });
     spray(5, e.x, e.y, e.a + Math.PI, 0.9, 3, 7, 0.3, e.shield ? '#6fd8ff' : '#ffe9b0', 'spark', 0.07);
     if (e.shield) add({ kind: 'ring', x: e.x, y: e.y, life: 0.25, s0: 0.3, s1: 1.2, a: 0.9, color: '#6fd8ff', add: true });
@@ -91,6 +122,17 @@ const HANDLERS = {
   grind(e) {
     spray(4, e.x, e.y, e.a + Math.PI, 0.7, 3, 8, 0.3, '#ffcf6b', 'spark', 0.07);
     if (Math.random() < 0.3) puff('smoke', e.x, e.y, 0.3, 0.9, 0.4, 0.25);
+  },
+  // two dragons are touching: a metal clash (pixelfx parry, at most one every 0.3 s) and sparks in both colors
+  bump(e) {
+    if (clashT <= 0) { clashT = 0.3; playSheet('parry', e.x, e.y, 0, 0.017); }
+    spray(3, e.x, e.y, e.a, Math.PI, 2, 6, 0.25, e.c, 'spark', 0.07);
+    spray(3, e.x, e.y, e.a, Math.PI, 2, 6, 0.25, e.c2, 'spark', 0.07);
+  },
+  // Wing Boost was cast: a ring in the dragon's color and a flash (the jets are drawn every frame while it lasts, see jets)
+  boost(e) {
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.35, s0: 0.5, s1: 3, a: 0.9, color: e.c, add: true });
+    add({ kind: 'img', img: 'burst', x: e.x, y: e.y, life: 0.2, s0: 0.6, s1: 2, a: 1, add: true });
   },
   // the chain was cut: a burst and debris in the dragon's color where it broke
   cut(e) {
@@ -115,7 +157,23 @@ function trails(state, alpha, dt) {
   }
 }
 
-export function clearFx() { parts.length = 0; }
+export function clearFx() { parts.length = 0; jets.length = 0; }
+
+// Wing Boost jets (pixelfx jetpack, looping): twin thrusters on the tail block, flames streaming straight back. Rebuilt every
+// frame from the dragons that are boosting, so they follow the tail and stop by themselves.
+const jets = [];
+let clockS = 0, clashT = 0;
+function makeJets(state, alpha) {
+  jets.length = 0;
+  for (const d of Object.values(state.dragons)) {
+    const n = d.body.length;
+    if (!d.alive || !(d.boost > 0) || !n) continue;
+    const at = (b) => ({ x: b.px + (b.x - b.px) * alpha, y: b.py + (b.y - b.py) * alpha });
+    const tail = at(d.body[n - 1]), prev = n > 1 ? at(d.body[n - 2]) : null;
+    const back = prev ? Math.atan2(tail.y - prev.y, tail.x - prev.x) : d.angle + Math.PI;   // away from the chain
+    jets.push({ ...tail, rot: back - Math.PI / 2, k: 0.025 * scaleOf(d) });                // the sprite's flames point down
+  }
+}
 
 // layer 'under' = marks on the floor/walls (drawn before dragons), 'over' = everything else.
 // sx/sy turn world units into screen pixels, size = pixels per world unit.
@@ -123,6 +181,9 @@ let last = 0;
 export function updateFx(state, alpha, now) {
   const dt = Math.min((now - last) / 1000 || 0, 0.05);   // seconds since the previous frame, capped (background tab)
   last = now;
+  clockS = now / 1000;
+  clashT -= dt;
+  makeJets(state, alpha);
   trails(state, alpha, dt);
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
@@ -137,13 +198,16 @@ export function updateFx(state, alpha, now) {
 
 export function drawFx(ctx, sx, sy, size, layer) {
   const under = layer === 'under';
+  if (under && sheets.jetpack) for (const j of jets) drawSheet(ctx, sheets.jetpack, clockS, sx(j.x), sy(j.y), j.rot, j.k * size);
   for (const p of parts) {
     if (p.under !== under) continue;
-    const u = p.t / p.life, fade = p.a * (1 - u * u), s = (p.s0 + (p.s1 - p.s0) * u) * size;
+    const u = p.t / p.life, fade = p.kind === 'sheet' ? 1 : p.a * (1 - u * u), s = (p.s0 + (p.s1 - p.s0) * u) * size;   // a sheet fades by itself
     const x = sx(p.x), y = sy(p.y);
     ctx.globalAlpha = Math.max(0, fade);
     ctx.globalCompositeOperation = p.add ? 'lighter' : 'source-over';
-    if (p.kind === 'img') {
+    if (p.kind === 'sheet') {
+      if (sheets[p.sheet]) drawSheet(ctx, sheets[p.sheet], p.t, x, y, p.rot, s);
+    } else if (p.kind === 'img') {
       const im = img[p.img];
       if (!im) continue;
       ctx.save();

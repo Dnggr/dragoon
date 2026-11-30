@@ -1,5 +1,5 @@
 // Boot, screen switching and the practice game loop.
-import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, statsOf, hasCore, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MISSILE_CD, CORE_DARK, TICK_MS, WEAPONS } from './shared/sim.js';
+import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, statsOf, hasCore, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MISSILE_CD, BOOST_CD, TICK_MS, WEAPONS } from './shared/sim.js';
 import { LEVELS, newBot, botInput } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { loadSettings, saveSettings } from './settings.js';
@@ -110,7 +110,7 @@ function tick() {
   const shards = state.pickups.filter((p) => p.type === 'frag').length;
   for (let i = PRACTICE_SHARDS - shards; i > 0; i--) spawnPickup(state, 'frag');
   for (let i = PRACTICE_ORBS - (state.pickups.length - shards); i > 0; i--) spawnPickup(state);
-  const inputs = { [ME]: { angle: input.angle(), aim: aimAngle(state.dragons[ME]), fire: input.firing(), cast: input.casting() } };
+  const inputs = { [ME]: { angle: input.angle(), aim: aimAngle(state.dragons[ME]), fire: input.firing(), cast: input.casting(), skill: input.skilling() } };
   bots.forEach((b, i) => {       // a dead bot comes back after BOT_RESPAWN ticks
     const d = state.dragons[b.id];
     if (!d || (!d.alive && ++b.wait > BOT_RESPAWN)) spawnBot(b, i);
@@ -126,7 +126,7 @@ function tick() {
 
 // Weapon slots under the HUD: icon tile, a value and a small line under it (with the weapon's range).
 // All numbers are counted from the dragon's blocks (statsOf). Gun = barrels, Rapid = fire rate, Shield = head shield HP
-// (refills after a quiet moment), Missile = count + cooldown, Core = online, or the seconds left of the outage after a cut.
+// (refills after a quiet moment), Missile = count + cooldown, Core = online or missing, Wing Boost (E) = ready / boosting / cooldown.
 function weaponBar(me) {
   const set = (id, value, sub, fill) => {
     const el = $(`w-${id}`);
@@ -140,7 +140,9 @@ function weaponBar(me) {
   const regen = st.shieldMax > 0 && me.shield < st.shieldMax;
   set('shield', `${Math.ceil(me.shield)}/${st.shieldMax}`, !st.shieldMax ? 'no shield block' : me.sdelay > 0 && regen ? `head, refills in ${secs(me.sdelay)} s` : regen ? 'head, refilling' : 'head shield', st.shieldMax ? me.shield / st.shieldMax : 0);
   const core = hasCore(me);
-  set('core', core ? 'online' : `dark ${secs(me.dark)} s`, core ? 'powers the shield refill' : 'no refill, core rebuilds', core ? 1 : 1 - me.dark / CORE_DARK);
+  set('core', core ? 'online' : 'no core', core ? 'powers shield refill + skill' : 'no skill, no refill: next orb grows one', core ? 1 : 0);
+  const idle = me.scd <= 0;
+  set('boost', 'Wing Boost (E)', !core ? 'needs a core' : me.boost > 0 ? `boosting ${secs(me.boost)} s` : idle ? 'ready' : `cooldown ${secs(me.scd)} s`, !core ? 0 : idle ? 1 : 1 - me.scd / BOOST_CD);
   const ready = me.mcd <= 0;
   set('missile', `x${st.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${secs(me.mcd)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
 }

@@ -36,3 +36,12 @@ Changes made: none to the files. `render.js` tints the hull and bullet by multip
 The mirror commit is the same for the new files. Other CC0 packs in the same mirror that may fit later (not used): Topdown Tanks Remastered (barricades, crates, tiles, `specialBarrel1-4`), the rest of Explosion Pack (pixel / sonic / ground explosions, frames 00-08), Smoke Particles, Particle Pack (muzzle flashes on black), Splat Pack, Topdown Shooter, Tank Pack, Robot Pack, Monster Builder Pack, Minimap Pack, Cursor Pack, UI Pack - Sci-fi, Game Icons (`icons/Game Icons`). To fetch single files without cloning everything: `git clone --filter=blob:none --no-checkout --depth 1 https://github.com/shorepine/kenney`, then `git checkout HEAD -- "<path>"`.
 
 Everything else (floor, walls, shadows, embers, minimap, glow) is drawn in code.
+
+## Effects: pixelfx (MIT)
+Author: Patch (and Hugo Duprez for the adapted Sprite Fusion effects). License: MIT, copy in `pixelfx/LICENSE`. Source: https://github.com/patch-gg/pixelfx
+Changes made: exported as sprite sheets with `node tools/render.mjs <id> --sheet` (jetpack with `--fps 15`), no edits to the pictures.
+| File | Effect id | Used for |
+|---|---|---|
+| `pixelfx/hit-spark.png/.json` | `impacts/hit-spark` | bullet hits on a dragon |
+| `pixelfx/parry.png/.json` | `impacts/parry` | two dragons grinding |
+| `pixelfx/jetpack.png/.json` | `scifi/jetpack` | Wing Boost jets |

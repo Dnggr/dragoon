@@ -204,3 +204,21 @@ NOT tested: a human playtest, a real browser, GPU cost of the core glow, the out
 Known limitations: the 4 s quiet timer keeps running during the outage, so the outage adds only about 1 s of lost refill after the hit that caused it (one-line change to pause it); the Hard coil and part targeting are not shown to help in duels; damage falloff not built; nothing in the world shows the outage besides the HUD slot.
 Questions for you: (1) after the 5 s outage should the core be rebuilt, or should a core-less dragon stay without regen and skills until it grows one? (2) should the outage pause the shield quiet timer too (regen dark a full 5 s after the cut)? (3) keep Hard's coil and part targeting although duels show no gain, or switch them off (`armor: 0`, `parts: false`) until modules matter more?
 Next: playtest, answer the questions, then Pass B (skills on E) or Phase 2 (deploy).
+
+## 2026-11-30: Session 15 (Pass B start: E skill + Wing Boost + core gating, dragons grind each other, pixelfx)
+User asked: Pass B items 1 to 3 (E casts the skill, skills need a core, Wing Boost), change dragon vs dragon collision to a mutual grind with damage and no death, and use https://github.com/patch-gg/pixelfx. Treated the goal as the "go" and delivered new and modified files only.
+Docs vs prompt check: (1) AI_RULES says whole-project zip every step, the prompt says changed files only, the prompt won (as in Sessions 8 to 14). (2) CHECKLIST says Pass B starts after the Pass A playtest, which is still open; the request overrides it. (3) GAME_DESIGN said "max 2 skills equipped"; the user's answer in the checklist says one, docs updated. (4) Pass A said a new core is built after 5 s; the user's answer ("no core stays without skills until it grows one, yes") replaced that.
+My reading of ambiguous lines (each is one constant or one function):
+- "grows one": no timer; the next orb eaten becomes the core (`collect`). Alternative: a core orb, or a level-up.
+- Q / wheel: NOT built, one equipped skill leaves nothing to cycle.
+- Grind: pair of touching blocks pushed apart half each, both hurt BUMP_DPS 15/s once per tick, head slowed like on a wall, no death from touching (`bump`). Boost ignores the slow.
+- Wing Boost: 30 ticks at 2x, cooldown 200 ticks counted from the cast, ends if the core is lost.
+- pixelfx: MIT code library of code-made effects; used as exported sprite sheets (hit-spark, parry, jetpack), no dependency.
+Created: `public/assets/icons/boost.svg`, `public/assets/pixelfx/*` (3 sheets + json + LICENSE).
+Changed: `sim.js`, `input.js`, `main.js`, `effects.js`, `index.html`, `style.css`, `tools/test-modules.mjs`, CHECKLIST, GAME_DESIGN, ARCHITECTURE, README, CREDITS, this log.
+Testing done: `node tools/test-modules.mjs` 111 checks pass (boost, cooldown, wall bypass, core regrow, bump, cut by grinding, 1.3 ms per tick for 6x30 blocks); headless Chromium run of Practice and Hard bots, no JS errors, jets and HUD checked by eye; pixelfx sheets rendered in a test page.
+Bug found and fixed: jets were rotated 180 degrees (pointed into the body) and too small.
+NOT tested: human playtest, bump effect in a live collision, real GPU, Kenney PNGs (missing from the pack, 404s in my run).
+Known limitations: bots do not use Wing Boost or avoid being bumped differently; one skill, everyone has Wing Boost; pixelfx spark gravity points down the screen even when rotated.
+Question: is "next orb becomes the core" the regrow you meant?
+Next: playtest Pass A + this, then the next skill (Repair nanites or Fire Breath) and bot rules.

@@ -1,0 +1,6 @@
+<!-- Dragoon Wing Boost icon, made for this project (CC0). White wing glyph with a dark outline, the speed streaks are the only colored part. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M6 22h16M2 32h18M6 42h16" fill="none" stroke="#b98cff" stroke-width="4"/>
+  <path d="M26 12c10 0 22 5 34 20-12 15-24 20-34 20l6-10-8-4 8-6-8-4z"/>
+  <path d="M40 24l8 8-8 8" fill="none" stroke-width="3"/>
+</svg>

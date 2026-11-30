@@ -9,7 +9,7 @@ Units: 1 unit is about one body-segment width.
 - Only the CAMERA and the SNAKE MOVEMENT are copied from slither.io. The look is not: dragons are SQUARE blocks like the sketch, not circles. CONFIRMED
 - The dragon always moves forward; WASD (or arrows) sets the direction it turns toward: W up, A left, S down, D right, diagonals by holding two keys, no key = keep heading. The mouse is NOT used for steering. CONFIRMED
 - Longer dragons turn slower. PROPOSED
-- Death: head HP reaches 0, or the head touches ANY OTHER dragon's body (including heads). No self-collision. Walls and the border do NOT kill: a mechanical dragon grinds along them (see Walls). CONFIRMED (user request, Session 11)
+- Death: head HP reaches 0 (shots, grinding a wall, grinding another dragon). No self-collision. Walls, the border AND other dragons do NOT kill by touching: a mechanical dragon grinds (see Walls and Dragons grind each other). CONFIRMED (user requests, Sessions 11 and 15)
 - Collecting an orb (gun, rapid, shield, missile) adds one body block OF ITS OWN TYPE at the tail (see Modules). CONFIRMED
 - Collecting small shards (see Shards) levels the dragon up. CONFIRMED
 - On death every block scatters as pickups tinted with the dragon's color: a module drops the orb of its own type, a plate or the head a random orb half of the time, plus shards. CONFIRMED (Pass A)
@@ -24,7 +24,8 @@ Units: 1 unit is about one body-segment width.
 | Mouse move | Aim (crosshair cursor) and camera pan: the camera drifts 40% of the way toward the cursor (built) |
 | Left click (hold) | Basic attack, fires toward the cursor (built, damages other dragons) |
 | Right click (hold) | Cast Missile (built early; the skill slot / cycling arrives in Phase 6) |
-| Mouse wheel or Q | Cycle selected skill (Phase 6) |
+| E (hold) | Cast the equipped skill, Wing Boost (built, Session 15). Needs a core |
+| Mouse wheel or Q | Cycle skills: NOT built, a dragon equips one skill, nothing to cycle |
 | 1 / 2 / 3 | Choose a card when offered (Phase 7) |
 
 Browser-native: `mousemove`, `mousedown`/`mouseup`, `contextmenu` (preventDefault), `wheel`, `keydown`.
@@ -39,7 +40,7 @@ Camera follows your head and zooms out as the dragon grows (slither-style): view
 | Block spacing | 0.8 units |
 | Drawn square side: head / body block / orb / shard | 0.95 / 0.7 / 0.7 / 0.3 (all times dragon size for the dragon) |
 | Collision circles: head / body block | radius 0.5 / 0.4 (between the inscribed and circumscribed circle of the square) |
-| Kill distance (head to another dragon's block) | 0.82 x sum of radii = 0.74 at size 1 (a bit under touching, forgiving) |
+| Touch distance (any block to any block of another dragon) | 0.82 x sum of radii (`TOUCH`) = 0.74 for two heads at size 1 (a bit under touching, forgiving) |
 | Pickup collect range | 0.8 x dragon size |
 | Start length | 5 segments |
 | Map | 200 x 150 units (6.25x the old 80 x 60), rectangle (sketch), the border grinds like a wall. Data in `public/shared/map.js` |
@@ -83,7 +84,7 @@ Every block has a type. The starter dragon is a head and 4 plates. Picking up an
 | Missile pod | 50 | +1 missile per cast (3 with the head) | 2 | orange rim + icon |
 | Shield | 50 | +40 shield cap (cap 120), a new block comes charged | 3 | blue rim + icon |
 | Core | 60 | power: the head-shield refill needs it (skills too in Pass B). Not an orb | 1 | green glow |
-One core per dragon, in the starter body (head, plate, core, plate, plate), kept in the middle of the body (it swaps place with a plate when the body grows or is cut, modules never move). A cut that takes it away puts the dragon dark for 5 s (no shield refill, no skills), then a new core is built in the middle of what is left. The core is the only block that is not an orb: a cut core drops shards and maybe a random orb like a plate.
+One core per dragon, in the starter body (head, plate, core, plate, plate), kept in the middle of the body (it swaps place with a plate when the body grows or is cut, modules never move). A cut that takes it away leaves the dragon without a core: no shield refill and no skill (E) until it grows a new one. There is no timer: the next orb it eats becomes the core (in the middle of the body) instead of its own type. The core is the only block that is not an orb: a cut core drops shards and maybe a random orb like a plate. CONFIRMED (user answer, Session 15; before that a new core was built after 5 s).
 Loot: cut or dead module blocks drop the orb of their own type, plates and the head drop a random orb 50% of the time, plus the usual shards.
 
 ### Short = nimble (Session 14, PROPOSED)
@@ -113,13 +114,13 @@ Barrels are drawn on the head and on each gun block (the chosen gun sprite); blo
 Why change the guns: with free aiming, "bullet 1" and "bullet 2" as two separate bullet types is redundant. Gun (width) vs Rapid (speed) gives a real choice.
 Length cap per dragon: TBD in play (every orb adds a block, so scatter can make long dragons fast).
 
-## Right-click skills (cooldown based, no ammo, keeps fights long)
-Every dragon starts with Missile. More skills come from cards. Wheel/Q cycles the equipped ones (max 2 equipped, PROPOSED).
+## Skills (E key, cooldown based, no ammo, keeps fights long)
+Right click is the Missile (built early). Skills go on E, a dragon equips ONE skill (CONFIRMED, Session 15: was "max 2"), everyone has Wing Boost until the cards of Phase 7 exist. A skill needs a core (no core = no skill until a new one is grown) and starts its cooldown when cast.
 | Skill | Effect | Cooldown | First build |
 |---|---|---|---|
 | Homing Missile (starter) | Slow-turning homing missile, 10 damage each. Missile pickups add more per cast. | 6 s | yes |
 | Fire Breath | 2 s cone, range 4 units, 12 damage/s, applies Burn | 9 s | yes |
-| Wing Boost | 1.5 s double speed (this is the only boost, no free boost key) | 10 s | yes |
+| Wing Boost | 1.5 s double speed (this is the only boost, no free boost key); ignores the wall slow, so it is a dash and a way out of a wall. BUILT (Session 15): `BOOST_TICKS` 30, `BOOST_MULT` 2, `BOOST_CD` 200. A cut that takes the core ends it | 10 s | yes |
 | Frost Roar | Radius 5 units, slows enemy dragons 40% for 3 s | 12 s | later |
 
 ## Status effects (only two, to keep combos readable)
@@ -156,7 +157,7 @@ Every dragon starts with Missile. More skills come from cards. Wheel/Q cycles th
 - A shot hurts the first block of another dragon its last step passed through (swept test, current and previous block position). It never hurts its owner. Damage = `WEAPONS[kind].dmg x damageMult(owner)`. A missile explodes on contact.
 - Shield HP soaks damage first (shots and grinding), then the block's HP drops.
 - Block HP 0 behind the head: the dragon is cut there, that block and everything behind it scatter as orbs + shards, the front lives. Head HP 0 = death, everything scatters. Barrels are NOT removed by a cut yet.
-- Ramming another dragon is still an instant death for the rammer (head-on kills both).
+- Dragons grind each other (Session 15, replaces "ramming kills"): two touching blocks (head or body, either dragon) are pushed apart half each and BOTH lose `BUMP_DPS` 15 HP per second (a block is hurt once per tick however many blocks touch it; the head's shield soaks first). A touching head also grinds: 60% speed, like on a wall. Nobody dies from the touch itself: a head at 0 HP dies (shield and HP drain like on a wall), a body block at 0 HP cuts the tail as always. A boost ignores the slow. PROPOSED numbers, same as the wall grind.
 
 ## Bots (built, Session 11, PROPOSED numbers in `LEVELS`, `public/shared/bot.js`)
 Bots are normal dragons driven by `botInput()`, which returns the same `{ angle, aim, fire, cast }` a player sends. They fight everyone, including each other. A dead bot respawns after 5 s.

@@ -47,10 +47,18 @@ const SHIELD_REGEN = 5;               // HP per second (PROPOSED)
 export const VOLLEY_TICKS = 1000 / TICK_MS / 2.5;   // base fire rate: 2.5 volleys per second
 const RAPID_STEP = 0.1;               // +10% fire rate per Rapid orb
 export const MAX_RAPID = 5;                  // +50%
-// The core is a block (one per dragon, mid-body). It powers the head-shield refill now and the skills in Pass B. When a cut
-// takes it away the dragon goes dark for CORE_DARK ticks (no refill, no skills), then a new core is built in the middle of
-// what is left of the body.
-export const CORE_DARK = 100;    // ticks (5 s)
+// The core is a block (one per dragon, mid-body). It powers the head-shield refill and the skill (E). When a cut takes it
+// away the dragon stays without both until it grows a new core: the next orb it eats becomes the core instead of its own
+// type (see collect). No timer, no automatic rebuild.
+// Skill (Pass B): one equipped skill per dragon, cast with E. Wing Boost = BOOST_MULT x speed for BOOST_TICKS, it ignores the
+// grind slow, so it is a dash and a way out of a wall. The cooldown starts at the cast. Numbers from GAME_DESIGN.
+export const BOOST_TICKS = 30;   // 1.5 s
+export const BOOST_CD = 200;     // ticks: 10 s between casts
+export const BOOST_MULT = 2;
+// Dragons are solid to each other. Any two blocks that touch (head or body, either dragon) are pushed apart and each loses
+// BUMP_DPS HP per second (a block is hurt once per tick however many blocks touch it; the head's shield soaks it first). Touching
+// no longer kills: only head HP 0 does, so a cut (a body block at 0 HP) is how a long grind ends a tail.
+export const BUMP_DPS = 15;
 // Short = nimble: below NIMBLE_LEN blocks a dragon turns faster (up to +NIMBLE_TURN rad/s at length 1) and its collision
 // circles shrink (up to -NIMBLE_HIT at length 1). Walls and drawing are unchanged. Softens the penalty of being cut.
 export const NIMBLE_LEN = 10;
@@ -71,7 +79,7 @@ const GRIND_SLOW = 0.6;              // speed factor while grinding
 export const HEAD_WALL_R = 0.6;
 const SEG_WALL_R = 0.45;
 const BULK_PER_BLOCK = 0.03;    // camera "bigness" grows 3% per block beyond the start length (on top of the shard size)
-const KILL_FACTOR = 0.82;       // kill when head-to-block distance < this * (sum of radii): a bit forgiving
+const TOUCH = 0.82;             // two blocks touch when their distance < this * (sum of radii): a bit forgiving
 const PICKUP_RANGE = 0.8;       // head to pickup distance that collects it (scaled with dragon size)
 const SAFE_SPAWN = 6;           // spawn at least this far from other dragons
 // Block types: 'head' (index 0), 'plate' (filler), 'core' (power, one per dragon, not an orb), and the four modules, which
@@ -115,8 +123,8 @@ export function statsOf(d) {
 // The blocks that carry a barrel: the head and every gun block (at most MAX_GUNS).
 export const barrelsOf = (d) => d.body.filter((b, i) => i === 0 || b.type === 'gun').slice(0, MAX_GUNS);
 export const hasCore = (d) => d.body.some((b) => b.type === 'core');
-// Is the core up? Regen needs it, and so will the skills (Pass B).
-export const powered = (d) => d.dark <= 0;
+// Is there a core? The head-shield refill and the skill need one.
+export const powered = hasCore;
 
 export const scaleOf = (d) => 1 + SCALE_PER_FRAG * Math.min(d.frags, MAX_FRAGS);
 export const damageMult = (d) => 1 + DMG_PER_LEVEL * d.level;
@@ -182,7 +190,7 @@ export function addDragon(s, id, name, color, look) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < SAFE_SPAWN));
     if (crowded) continue;
-    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, dark: 0, frags: 0, level: 0, look, body };
+    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: 'boost', use: false, scd: 0, boost: 0, frags: 0, level: 0, look, body };
     return s.dragons[id];
   }
 }
@@ -203,7 +211,8 @@ export function spawnPickup(s, type) {
 //   aim   = world radians from the head toward the cursor (undefined = keep the last aim). The turret follows it at AIM_TURN
 //   fire  = true while the fire button is held (undefined = keep the last state)
 //   cast  = true while the missile button (right click) is held (undefined = keep the last state)
-// s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, hit, grind, cut, death, pickup, level, scrape)
+//   skill = true while the skill key (E) is held: casts the equipped skill when it is ready and the core is up (undefined = keep)
+// s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, hit, grind, bump, boost, cut, death, pickup, level, scrape)
 // for the effects layer. The sim never reads it.
 export function step(s, inputs = {}) {
   s.tick++;
@@ -217,11 +226,12 @@ export function step(s, inputs = {}) {
     turnAim(d);
     if (typeof inp.fire === 'boolean') d.fire = inp.fire;
     if (typeof inp.cast === 'boolean') d.cast = inp.cast;
+    if (typeof inp.skill === 'boolean') d.use = inp.skill;
     moveDragon(s, d);
   });
+  bump(s, alive);
   moveBullets(s);
-  // decide all deaths first so head-on hits kill both dragons
-  const dead = alive.filter((d) => isDead(d, alive));
+  const dead = alive.filter(isDead);
   for (const d of dead) scatter(s, d);
   for (const [id, d] of Object.entries(s.dragons)) {
     if (!d.alive) continue;
@@ -229,7 +239,7 @@ export function step(s, inputs = {}) {
     collect(s, d);
     fire(s, id, d);
     launch(s, id, d);
-    power(s, d);
+    useSkill(s, d);
     regen(d);
   }
 }
@@ -312,27 +322,23 @@ function hurt(d, seg, amount) {
 }
 
 // After SHIELD_DELAY quiet ticks the shield refills toward its cap (the shield blocks that are left), but only while the
-// core is up. The quiet timer keeps counting during an outage.
+// dragon has a core.
 function regen(d) {
   if (d.sdelay > 0) { d.sdelay--; return; }
   const cap = statsOf(d).shieldMax;
   if (powered(d) && d.shield < cap) d.shield = Math.min(cap, d.shield + SHIELD_REGEN * DT);
 }
 
-// The core outage counts down. When it ends a new core is built in the middle of what is left (see rebuildCore).
-function power(s, d) {
-  if (d.dark > 0 && --d.dark === 0 && !hasCore(d)) rebuildCore(d);
-}
-
-// A new core: the plate nearest the middle of the body turns into one. No plate left (all modules, or a lone head)
-// = a core block grows at the tail instead.
-function rebuildCore(d) {
-  const mid = d.body.length >> 1;
-  let best = -1;
-  d.body.forEach((b, i) => { if (i && b.type === 'plate' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i; });
-  if (best < 0) { growTail(d, 'core'); return; }
-  const max = Math.round(CORE_HP * hpMult(d.level));
-  Object.assign(d.body[best], { type: 'core', hp: max, max });
+// The equipped skill (E). Needs a core and a ready cooldown. Wing Boost: BOOST_TICKS of BOOST_MULT x speed (moveDragon reads
+// d.boost). Losing the core ends a running boost. d.scd = ticks until the next cast, counted from the cast.
+function useSkill(s, d) {
+  d.scd = Math.max(d.scd - 1, 0);
+  if (d.boost > 0) d.boost--;
+  if (!powered(d)) { d.boost = 0; return; }
+  if (!d.use || d.scd > 0 || d.equip !== 'boost') return;
+  d.boost = BOOST_TICKS;
+  d.scd = BOOST_CD;
+  s.events.push({ t: 'boost', x: d.body[0].x, y: d.body[0].y, a: d.angle, c: d.color });
 }
 
 // Keep the core mid-body: when the middle block is a plate, the core and that plate swap type and HP (nothing moves, and
@@ -405,7 +411,7 @@ function moveDragon(s, d) {
   for (const seg of d.body) { seg.px = seg.x; seg.py = seg.y; }
   const max = turnRate(d) * DT;
   d.angle += Math.max(-max, Math.min(max, angleDiff(d.angle, d.target)));
-  const head = d.body[0], v = SPEED * DT * (d.grind ? GRIND_SLOW : 1);
+  const head = d.body[0], v = SPEED * DT * (d.boost > 0 ? BOOST_MULT : d.grind ? GRIND_SLOW : 1);   // a boost ignores the grind slow
   head.x += Math.cos(d.angle) * v;
   head.y += Math.sin(d.angle) * v;
   d.grind = pushOut(s, head, HEAD_WALL_R * scaleOf(d)) > 0.01;     // pressed into a wall or the border: slide, slow down, chip
@@ -427,15 +433,38 @@ function moveDragon(s, d) {
   }
 }
 
-// Death: head HP at 0 (shots, grinding), or the head touching any OTHER dragon's block. No self-collision.
-function isDead(d, alive) {
-  const h = d.body[0], hr = HEAD_R * hitK(d);
-  if (h.hp <= 0) return true;
-  return alive.some((o) => {
-    if (o === d) return false;
-    const k = hitK(o);
-    return o.body.some((seg, i) => dist(h.x, h.y, seg.x, seg.y) < KILL_FACTOR * (hr + (i ? SEG_R : HEAD_R) * k));
-  });
+// Death: head HP at 0 (shots, grinding a wall, bumping another dragon). Touching another dragon only hurts, it does not kill.
+const isDead = (d) => d.body[0].hp <= 0;
+
+// Dragon vs dragon: every pair of touching blocks (head or body, either dragon) is pushed apart half each (then out of any wall)
+// and both blocks take BUMP_DPS. A block is hurt once per tick. A touching head grinds: it is slowed like on a wall.
+// One `bump` event per pair of dragons per tick, at the first contact.
+function bump(s, list) {
+  const hurt1 = new Set();
+  const shove = (d, seg, i, dx, dy) => {
+    seg.x += dx;
+    seg.y += dy;
+    pushOut(s, seg, (i ? SEG_WALL_R : HEAD_WALL_R) * scaleOf(d));
+  };
+  for (let a = 0; a < list.length; a++) {
+    for (let b = a + 1; b < list.length; b++) {
+      const A = list[a], B = list[b], ka = hitK(A), kb = hitK(B);
+      let told = false;
+      A.body.forEach((p, i) => B.body.forEach((q, j) => {
+        const need = TOUCH * ((i ? SEG_R : HEAD_R) * ka + (j ? SEG_R : HEAD_R) * kb);
+        let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+        if (d >= need) return;
+        if (d < 1e-6) { dx = Math.cos(A.angle); dy = Math.sin(A.angle); d = 1; }      // exactly on top of each other: split along A's heading
+        const push = (need - d) / 2, nx = dx / d, ny = dy / d;
+        shove(A, p, i, -nx * push, -ny * push);
+        shove(B, q, j, nx * push, ny * push);
+        for (const [dr, seg] of [[A, p], [B, q]]) if (!hurt1.has(seg)) { hurt1.add(seg); hurt(dr, seg, BUMP_DPS * DT); }
+        if (!i) A.grind = true;
+        if (!j) B.grind = true;
+        if (!told) { told = true; s.events.push({ t: 'bump', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.atan2(dy, dx), c: A.color, c2: B.color }); }
+      }));
+    }
+  }
 }
 
 // Blocks turn into pickups in the dragon's color. A module drops the orb of its own type (a gun block drops a gun orb),
@@ -466,12 +495,10 @@ function scatter(s, d) {
 function cutDead(s, d) {
   const i = d.body.findIndex((seg, n) => n > 0 && seg.hp <= 0);
   if (i < 0) return;
-  const hadCore = hasCore(d);
   s.events.push({ t: 'cut', x: d.body[i].x, y: d.body[i].y, c: d.color, k: scaleOf(d) });
   drop(s, d, d.body.slice(i));
   d.body.length = i;
   d.shield = Math.min(d.shield, statsOf(d).shieldMax);     // a cut shield block takes its HP with it
-  if (hadCore && !hasCore(d)) d.dark = CORE_DARK;          // the core went with the cut: no shield refill, no skills for 5 s
   centerCore(d);
 }
 
@@ -483,8 +510,9 @@ function collect(s, d) {
     s.pickups.splice(i, 1);
     s.events.push({ t: 'pickup', x: p.x, y: p.y, c: p.color, orb: p.type !== 'frag' });
     if (p.type === 'frag') { eatShard(s, d); continue; }
-    // every orb adds a block at the tail, of its own type; at the cap for that type it is only a plate (modules never exceed the caps)
-    const type = d.body.filter((b) => b.type === p.type).length < MOD_CAP[p.type] ? p.type : 'plate';
+    // every orb adds a block at the tail, of its own type; at the cap for that type it is only a plate (modules never exceed the caps).
+    // A dragon without a core grows one first: the orb becomes the core (no shield refill and no skill until then)
+    const type = !hasCore(d) ? 'core' : d.body.filter((b) => b.type === p.type).length < MOD_CAP[p.type] ? p.type : 'plate';
     growTail(d, type);
     centerCore(d);
     if (type === 'shield') d.shield = Math.min(statsOf(d).shieldMax, d.shield + SHIELD_STEP);   // a fresh shield block comes charged

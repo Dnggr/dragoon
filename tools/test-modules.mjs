@@ -1,7 +1,7 @@
-// Pass A tests (typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
-// bots). Run from the repo root: node tools/test-modules.mjs
+// Pass A + B tests (typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
+// bots, Wing Boost on E, dragons grinding each other instead of dying). Run from the repo root: node tools/test-modules.mjs
 // No dependencies. Exits with code 1 if anything fails.
-import { createState, addDragon, step, statsOf, barrelsOf, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, CORE_DARK, AIM_TURN, SPREAD, NIMBLE_LEN } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN } from '../public/shared/sim.js';
 import { newBot, botInput } from '../public/shared/bot.js';
 
 let fails = 0;
@@ -44,7 +44,7 @@ const types = (d) => d.body.map((b) => b.type);
   const d = addDragon(s, 'a', 'A', '#f00', { skin: 'tiger' });
   ok(types(d).join() === 'head,plate,core,plate,plate', 'starter body is a head, a plate, the core, 2 plates (core mid-body)');
   ok(d.body[0].hp === HEAD_HP && d.body.filter((b) => b.type === 'plate').every((b) => b.hp === PLATE_HP && b.max === PLATE_HP) && d.body[2].hp === CORE_HP, 'head 150 HP, plates 70 HP, core 60 HP');
-  ok(hasCore(d) && powered(d) && d.dark === 0 && d.aimWant === d.aim, 'a fresh dragon has a core, is powered, and its turret points where it wants');
+  ok(hasCore(d) && powered(d) && d.boost === 0 && d.scd === 0 && d.equip === 'boost' && d.aimWant === d.aim, 'a fresh dragon has a core, Wing Boost equipped and ready, and its turret points where it wants');
   ok(PLATE_HP > SEG_HP, 'a plate is tougher than a module');
   const st = statsOf(d);
   ok(st.guns === 1 && st.rapid === 0 && st.missiles === 1 && st.shieldMax === 0, 'base kit: 1 barrel, 1 missile, no rapid, no shield');
@@ -53,22 +53,22 @@ const types = (d) => d.body.map((b) => b.type);
 
 // ---- an orb becomes a block of its own type ----
 {
-  const { s, d } = setup(['plate', 'plate']);
+  const { s, d } = setup(['plate', 'core', 'plate']);                    // a dragon with a core: its orbs become their own type
   for (const t of ['gun', 'rapid', 'missile', 'shield']) eat(s, d, t);
-  ok(types(d).join() === 'head,plate,plate,gun,rapid,missile,shield', 'each orb adds a block of its own type at the tail');
-  ok(d.body.slice(3).every((b) => b.hp === SEG_HP), 'module blocks have 50 HP');
+  ok(types(d).join() === 'head,plate,plate,core,gun,rapid,missile,shield', 'each orb adds a block of its own type at the tail (the core stays mid-body)');
+  ok(d.body.slice(4).every((b) => b.hp === SEG_HP), 'module blocks have 50 HP');
   const st = statsOf(d);
   ok(st.guns === 2 && st.rapid === 1 && st.missiles === 2 && st.shieldMax === 40, 'stats count the blocks (guns 2, rapid 1, missiles 2, shield 40)');
   ok(near(d.shield, 40), 'a fresh shield block comes charged (+40)');
-  ok(barrelsOf(d).length === 2 && barrelsOf(d)[0] === d.body[0] && barrelsOf(d)[1] === d.body[3], 'barrels sit on the head and on the gun block');
+  ok(barrelsOf(d).length === 2 && barrelsOf(d)[0] === d.body[0] && barrelsOf(d)[1] === d.body[4], 'barrels sit on the head and on the gun block');
 }
 
 // ---- caps: a capped orb is only a plate ----
 {
-  const { s, d } = setup(['plate']);
+  const { s, d } = setup(['plate', 'core']);
   for (let i = 0; i < 6; i++) eat(s, d, 'gun');
   ok(statsOf(d).guns === MAX_GUNS && d.body.filter((b) => b.type === 'gun').length === 4, 'gun blocks stop at 4 (5 barrels with the head)');
-  ok(d.body.length === 1 + 1 + 6 && d.body.slice(-2).every((b) => b.type === 'plate'), 'orbs past the cap still grow the body, as plates');
+  ok(d.body.length === 1 + 2 + 6 && d.body.slice(-2).every((b) => b.type === 'plate'), 'orbs past the cap still grow the body, as plates');
   for (let i = 0; i < 5; i++) eat(s, d, 'shield');
   ok(statsOf(d).shieldMax === 120 && d.body.filter((b) => b.type === 'shield').length === 3, 'shield blocks stop at 3 (120)');
   for (let i = 0; i < 7; i++) eat(s, d, 'rapid');
@@ -135,7 +135,7 @@ const types = (d) => d.body.map((b) => b.type);
 
 // ---- regen timing ----
 {
-  const { s, d } = setup(['plate', 'shield']);
+  const { s, d } = setup(['core', 'shield']);
   const foe = addDragon(s, 'f', 'F', '#0f0');
   foe.body.forEach((b) => { b.x = b.px = 10; b.y = b.py = 10; });
   d.shield = 40;
@@ -219,7 +219,7 @@ const types = (d) => d.body.map((b) => b.type);
   ok(f.level === 1 && f.body[2].max === Math.round(CORE_HP * 1.1), 'level 1 raises the core to 66 HP like any other block');
 }
 {
-  // the outage: the core is cut, the shield refill is dark for 5 s, then a new core is built
+  // no core: no shield refill and no skill, and no timer builds a new one: the next orb the dragon eats becomes the core
   const mk = () => { const r = setup(['shield', 'core', 'plate', 'plate']); r.d.shield = 20; r.d.sdelay = 0; return r; };
   const { s: ctl, d: c } = mk();
   for (let i = 0; i < 10; i++) step(ctl);
@@ -227,26 +227,158 @@ const types = (d) => d.body.map((b) => b.type);
   const { s, d } = mk();
   d.body[2].hp = 0;                                                    // the core: it and everything behind it are cut
   step(s);
-  ok(types(d).join() === 'head,shield' && !hasCore(d) && !powered(d), 'cutting the core cuts everything behind it and goes dark');
-  ok(d.dark >= CORE_DARK - 2 && d.dark <= CORE_DARK, `the outage lasts about ${CORE_DARK} ticks (5 s)`);
-  for (let i = 0; i < 95; i++) step(s);
-  ok(near(d.shield, 20) && !hasCore(d), 'core cut disables regen: the shield does not refill during the outage');
-  for (let i = 0; i < 20; i++) step(s);
-  ok(hasCore(d) && powered(d) && types(d).join() === 'head,shield,core', 'after the outage a new core is built (a block grows at the tail when no plate is left)');
-  ok(d.shield > 20, 'and the refill is back');
+  ok(types(d).join() === 'head,shield' && !hasCore(d) && !powered(d), 'cutting the core cuts everything behind it, the dragon has no core');
+  for (let i = 0; i < 300; i++) step(s, { a: { skill: true } });
+  ok(near(d.shield, 20) && !hasCore(d) && types(d).join() === 'head,shield', 'no core: no shield refill, and no timer builds a new core (300 ticks = 15 s later)');
+  ok(d.boost === 0 && d.scd === 0, 'no core: E does nothing');
+  eat(s, d, 'gun');
+  ok(types(d).join() === 'head,shield,core' && hasCore(d) && powered(d), 'the next orb grows the core instead of its own type');
+  eat(s, d, 'gun');
+  ok(types(d).join() === 'head,shield,core,gun', 'with a core again orbs become their own type');
+  for (let i = 0; i < 10; i++) step(s);
+  ok(d.shield > 20, 'and the shield refills again');
   ok(!s.pickups.some((p) => p.type === 'core') && s.pickups.some((p) => p.type === 'frag'), 'the cut core block drops shards (and maybe a random orb), never a "core" orb');
 }
 {
   const { s, d } = setup(['plate', 'plate', 'core', 'plate']);        // head, p, p, core, p: cut at the core, 2 plates are left
   d.body[3].hp = 0;
   step(s);
-  for (let i = 0; i < CORE_DARK + 2; i++) step(s);
-  ok(types(d).join() === 'head,core,plate' && d.body[1].hp === CORE_HP, 'the new core replaces the plate nearest the middle, with fresh core HP');
+  eat(s, d, 'rapid');
+  ok(types(d).join() === 'head,plate,core,plate' && d.body[2].hp === CORE_HP, 'the new core sits mid-body with fresh core HP (swapped with the middle plate)');
   const { s: s2, d: g } = setup(['plate', 'core', 'plate']);
   const foe = addDragon(s2, 'f', 'F', '#0f0');
   foe.body.forEach((b) => { b.x = b.px = 10; b.y = b.py = 10; });
   shootAt(s2, 'f', g.body[2], 'basic', 100);                          // a real shot kills the core block
-  ok(!hasCore(g) && g.dark > 0, 'a shot that kills the core triggers the outage the same way');
+  ok(!hasCore(g) && !powered(g), 'a shot that kills the core takes the core away the same way');
+}
+
+// ---- Wing Boost (E) ----
+{
+  const { s, d } = setup(['plate', 'core', 'plate']);
+  step(s, { a: { skill: true } });
+  ok(d.boost === BOOST_TICKS && d.scd === BOOST_CD && s.events.some((e) => e.t === 'boost'), 'E casts Wing Boost: boost timer and cooldown start, a boost event is sent');
+  const x0 = d.body[0].x;
+  step(s, { a: { skill: false } });
+  ok(near(d.body[0].x - x0, SPEED * (TICK_MS / 1000) * BOOST_MULT, 1e-9), 'a boosted tick moves the head BOOST_MULT x as far (0.6 instead of 0.3 units)');
+  for (let i = 0; i < BOOST_TICKS - 2; i++) step(s);
+  const x1 = d.body[0].x;
+  ok(d.boost === 1, 'the boost has one tick left after BOOST_TICKS - 1 ticks');
+  step(s);
+  ok(d.boost === 0 && near(x1 + 0.6, d.body[0].x, 1e-9) && near(x0 + 0.6 * BOOST_TICKS, d.body[0].x, 1e-6), `the boost covers exactly ${BOOST_TICKS} fast ticks (${0.6 * BOOST_TICKS} units)`);
+  const x2 = d.body[0].x;
+  step(s);
+  ok(near(d.body[0].x - x2, 0.3, 1e-9), 'then the speed is normal again');
+  // cooldown: holding E does not recast before the cooldown ends, and recasts when it ends
+  const { s: s2, d: e } = setup(['plate', 'core', 'plate']);
+  step(s2, { a: { skill: true } });
+  for (let i = 0; i < BOOST_CD - 1; i++) step(s2, { a: { skill: true } });
+  ok(e.boost === 0 && e.scd === 1, 'holding E does not recast during the cooldown');
+  step(s2, { a: { skill: true } });
+  ok(e.boost === BOOST_TICKS && e.scd === BOOST_CD, 'and recasts the moment the cooldown is over');
+  // cutting the core ends a running boost
+  const { s: s3, d: f } = setup(['plate', 'core', 'plate']);
+  step(s3, { a: { skill: true } });
+  f.body[2].hp = 0;
+  step(s3);
+  ok(!hasCore(f) && f.boost === 0, 'losing the core ends a running boost');
+  // a boost ignores the wall slow: slide along the border for 10 ticks, with and without it
+  const slide = (boost) => {
+    const { s: w, d: g } = setup(['plate', 'core', 'plate']);
+    g.body.forEach((b, i) => { b.x = b.px = 399.4 - 0.8 * i; });
+    g.angle = g.target = 0.3;
+    if (boost) { step(w, { a: { skill: true } }); step(w, { a: { skill: false } }); }
+    const y0 = g.body[0].y;
+    for (let i = 0; i < 10; i++) step(w);
+    return g.body[0].y - y0;
+  };
+  const dn = slide(false), db = slide(true);
+  ok(db / dn > 3, `sliding along the border: a boost is ${(db / dn).toFixed(2)}x as fast as the normal 60% grind (it ignores the slow)`);
+}
+
+// ---- dragons grind each other instead of dying ----
+// a heading right with its head at (199, 200), b heading left with its head at (201, 200): a head-on ram.
+function duo(plates = 4) {
+  const s = createState(400, 400, []);
+  const mk = (id, x, angle, dir) => {
+    const d = addDragon(s, id, id, '#f00');
+    d.angle = d.target = angle;
+    d.aim = d.aimWant = angle;
+    d.body = Array.from({ length: plates + 1 }, (_, i) => {
+      const type = i ? 'plate' : 'head', hp = i ? PLATE_HP : HEAD_HP, bx = x - dir * 0.8 * i;
+      return { x: bx, y: 200, px: bx, py: 200, hp, max: hp, type };
+    });
+    return d;
+  };
+  return { s, a: mk('a', 199, 0, 1), b: mk('b', 201, Math.PI, -1) };
+}
+{
+  const { s, a, b } = duo();
+  let bumps = 0, minGap = 9;
+  for (let i = 0; i < 40; i++) {
+    step(s);
+    bumps += s.events.filter((e) => e.t === 'bump').length;
+    minGap = Math.min(minGap, Math.hypot(a.body[0].x - b.body[0].x, a.body[0].y - b.body[0].y));
+  }
+  ok(a.alive && b.alive, 'a head-on ram no longer kills anybody');
+  ok(bumps > 20, `the bump event fires every tick of contact (${bumps} in 40 ticks, one per pair per tick)`);
+  ok(near(a.body[0].hp, HEAD_HP - BUMP_DPS * (TICK_MS / 1000) * bumps, 1e-6) && near(b.body[0].hp, a.body[0].hp, 1e-6),
+    `both heads lost ${(HEAD_HP - a.body[0].hp).toFixed(2)} HP: BUMP_DPS per second of contact, the same for both, once per tick`);
+  ok(minGap > 0.7 && a.grind && b.grind, `they are pushed apart (closest ${minGap.toFixed(2)} units, not overlapping) and both heads grind (slowed)`);
+}
+{
+  const { s, a, b } = duo();
+  a.shield = 30; a.sdelay = 0;
+  step(s); step(s); step(s); step(s); step(s); step(s);
+  ok(a.shield < 30 && a.body[0].hp === HEAD_HP && b.body[0].hp < HEAD_HP, 'the head shield soaks the bump damage first (the head without a shield takes it)');
+}
+// a's head (heading right) runs into the side of b's body (b heads up, its 10 blocks trail below the head)
+function sideHit(bHp = PLATE_HP) {
+  const s = createState(400, 400, []);
+  const mk = (id, hx, hy, angle, bx, by, n, hp0) => {
+    const d = addDragon(s, id, id, '#f00');
+    d.angle = d.target = angle; d.aim = d.aimWant = angle;
+    d.body = Array.from({ length: n }, (_, i) => {
+      const x = hx - bx * i, y = hy - by * i, type = i ? 'plate' : 'head', hp = i ? hp0 : HEAD_HP;
+      return { x, y, px: x, py: y, hp, max: hp, type };
+    });
+    return d;
+  };
+  return { s, a: mk('a', 205, 207, 0, 0.8, 0, 5, PLATE_HP), b: mk('b', 209, 205, -Math.PI / 2, 0, -0.8, 10, bHp) };
+}
+{
+  const { s, a, b } = sideHit();
+  const n = 30;
+  for (let i = 0; i < n; i++) step(s);
+  const hurt = b.body.filter((x, i) => i && x.hp < PLATE_HP).length;
+  ok(a.alive && b.alive && hurt > 0 && a.body[0].hp < HEAD_HP, `head vs the side of a body: nobody dies, the head took ${(HEAD_HP - a.body[0].hp).toFixed(1)} and ${hurt} body block(s) of b were damaged`);
+  ok(a.body[0].hp >= HEAD_HP - BUMP_DPS * (TICK_MS / 1000) * n - 1e-9, 'a block is hurt once per tick however many blocks it touches');
+}
+{
+  // a block ground down to 0 HP cuts the tail like any other damage
+  const { s, a, b } = sideHit(1);
+  const len = b.body.length;
+  for (let i = 0; i < 40; i++) step(s);
+  ok(a.alive && b.alive && b.body.length < len, `grinding a weak body cuts it (${len} blocks -> ${b.body.length}), the dragon lives`);
+  ok(s.pickups.length > 0, 'the cut part scatters as pickups');
+}
+{
+  // head HP 0 from bumping is a death, with the usual scatter
+  const { s, a, b } = duo();
+  a.body[0].hp = 1;
+  for (let i = 0; i < 12; i++) step(s);
+  ok(!a.alive && b.alive, 'a head ground down to 0 HP dies (and only that one)');
+}
+{
+  // cost: 6 dragons of 30 blocks packed together
+  const s = createState(200, 150, []);
+  for (let k = 0; k < 6; k++) {
+    const d = addDragon(s, `d${k}`, 'd', '#fff');
+    d.body = Array.from({ length: 30 }, (_, i) => ({ x: 100 + (i % 6) * 0.5, y: 75 + (i % 5) * 0.5, px: 100, py: 75, hp: 70, max: 70, type: i ? 'plate' : 'head' }));
+  }
+  const t0 = performance.now();
+  for (let i = 0; i < 100; i++) step(s);
+  const ms = (performance.now() - t0) / 100;
+  ok(ms < 5 && Object.values(s.dragons).every((d) => d.body.every((b) => Number.isFinite(b.x) && Number.isFinite(b.y))), `6 dragons x 30 blocks piled on one spot: ${ms.toFixed(2)} ms per tick, no NaN`);
 }
 
 // ---- body as armor: a shot hits the first block it touches ----

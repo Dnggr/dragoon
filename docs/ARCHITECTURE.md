@@ -53,19 +53,19 @@ dragoon/
 ## Responsibilities
 - `sim.js` (Phase 1 exports: createState, addDragon, spawnPickup, step, constants): movement, chain body, collisions, orbs, shards (xp, levels, size), scatter. Later: HP/damage/cut, bullets, skills, cooldowns, status effects, card offers. No DOM, no network, no timers.
 - `render.js`: reads snapshots, draws dragons (tinted hull sprites, squares as fallback), barrels on blocks, bullets, camera follows own head, pans toward the cursor and zooms out with size, slides blocks and bullets between ticks. Exports `toWorld(px, py)` (screen pixel to world, using the camera of the last frame). Never mutates state.
-- `effects.js`: `addEvents(state.events)` (called by `main.js` after every `step()`) turns sim events into particles; `updateFx` / `drawFx(layer)` run inside `draw()` (layer `under` = scorch marks, `over` = the rest). Missile trails are spawned per frame from `state.bullets`. Never touches the state.
+- `effects.js`: `addEvents(state.events)` (called by `main.js` after every `step()`) turns sim events into particles; `updateFx` / `drawFx(layer)` run inside `draw()` (layer `under` = scorch marks and the boost jets, `over` = the rest). Missile trails are spawned per frame from `state.bullets`. pixelfx (MIT, github.com/patch-gg/pixelfx) sprite sheets from `assets/pixelfx/` (`<name>.png` + `<name>.json`, `meta.pixelfx` = fps, loop, frames, frameSize, pivot, columns) are played natively with `drawImage` (`kind: 'sheet'`, `playSheet`, `drawSheet`): `hit-spark` on `hit`, `parry` on `bump` (at most one per 0.3 s), `jetpack` (looping) on the tail block of every dragon with `d.boost > 0` (`makeJets`, rebuilt each frame). A sheet that fails to load is skipped. Re-export with `node tools/render.mjs <id> --sheet` in a pixelfx checkout. Never touches the state.
 - `minimap.js`: `drawMinimap()` called last by `draw()`. Zones + walls are painted once into an offscreen layer; each frame adds the view box and your head. Enemies are not shown.
-- `input.js`: held WASD/arrow keys -> one steering angle (undefined = no key); cursor position; held left button (only a press on the canvas counts, so UI buttons never fire). `main.js` turns the cursor into a world `aim` angle with `toWorld()` and passes `{ angle, aim, fire }` to `step()` each tick.
+- `input.js`: held WASD/arrow keys -> one steering angle (undefined = no key); cursor position; held left button (only a press on the canvas counts, so UI buttons never fire). `main.js` turns the cursor into a world `aim` angle with `toWorld()` and passes `{ angle, aim, fire, cast, skill }` to `step()` each tick (`skill` = E held, `skilling()` in `input.js`).
 - `settings.js`: `localStorage` with defaults.
 - `server.js`: owns rooms and state, calls `step()` every tick, broadcasts snapshots.
 
 ## Simulation model (CONFIRMED: slither-style; numbers PROPOSED)
 - Fixed tick, 20/s. Positions are floats in world units. Dragons always move forward at SPEED; the head turns toward `target` at a limited turn rate (shorter = faster).
 - Body is a chain of circles: each segment is pulled toward the one in front, never farther than SPACING. No path history needed. A new segment appears at the tail.
-- Collision: circle distance checks (radii scale with dragon size), O(dragons x blocks) per tick, fine for 2 to 4 players. Head vs another dragon's block < 0.82 x sum of radii = death; head vs wall rect or border = grind (pushed out, slowed, chipped; see Damage and Wall grinding below). No self-collision.
+- Collision: circle distance checks (radii scale with dragon size), O(dragons x blocks) per tick, fine for 2 to 4 players. Any block vs any block of another dragon < `TOUCH` (0.82) x sum of radii = dragons grind each other (`bump`: both pushed apart, both blocks chipped, see Dragon bump below); head vs wall rect or border = grind (pushed out, slowed, chipped; see Damage and Wall grinding below). Nothing kills by touching. No self-collision.
 - Look: dragons, orbs and shards are drawn as squares (rotated along the chain), as in the sketch. Collision stays circles because they are simpler and fair.
 - Shards: `d.frags` counts eaten shards; `level = floor(frags/10)`; `scaleOf(d) = 1 + 0.01 * frags` (capped at 100). Level-up raises every block's max HP and heals by the gain.
-- Death of several dragons in one tick is decided before any scatter, so head-on hits kill both.
+- Death of several dragons in one tick is decided before any scatter (`isDead` = head HP <= 0).
 - Rendering: each segment keeps `px,py` (position one tick ago); the client draws `p + (cur - p) * alpha`. In multiplayer the client will interpolate between snapshots instead (Phase 3).
 - World 200x150 units (`shared/map.js`; `createState(w, h, walls)` defaults to 80x60 with no walls). Camera shows 32 units across and follows the head, clamped to the map.
 - Depth rendering (`render.js`): the floor (cloud blotches + `ZONES` color pools) is painted once into an offscreen canvas at 4 px/unit and only the visible part is drawn; walls draw all shadows first, then block + front lip; orbs and dragons get offset drop shadows; embers are drawn in screen space with a parallax factor above 1; icons are rasterized once from SVG into small canvases and fall back to the letter if they fail to load. Collision is unchanged: the wall rectangle is exactly the lit top face.
@@ -73,7 +73,7 @@ dragoon/
 - Guns and bullets (Session 9, reworked in 13 and 14): the barrels are `barrelsOf(d)` (the head + gun blocks, at most 5). While `d.fire` is true and `d.reload` has run out, `step()` spawns one bullet per barrel at the barrel tip (`GUN_LEN` from the block center) flying along `d.aim + spread(j, n)` at 0.6 units/tick. `d.aim` is the turret: it turns toward `d.aimWant` (the input `aim`) at `AIM_TURN` per second (`turnAim`). `d.reload` is counted in ticks and refilled with `VOLLEY_TICKS / (1 + 0.1 * d.rapid)`. Bullets move first in a tick, die on walls (same `hitsWall` as dragons, so the border too) or when `ttl` hits 0, and carry `dmg` (not applied yet). Order in `step()`: inputs + move dragons, move bullets, deaths + scatter, then collect + fire for the survivors.
 - Walls (Combat pass): a wall's collision box is its top face plus the front lip (`WALL_LIP`). `hitsWall` is used by the head (radius `HEAD_WALL_R` 0.6 x size = death), by bullets and missiles, and by spawns. Body blocks use `pushOut` after the chain follow step: shortest push out of every wall and the border, no damage, so the chain wraps around corners instead of cutting through them.
 - Weapons (Combat pass): `WEAPONS = { basic, missile }` holds speed, range, damage, radius. Bullets carry `kind`, `r`, `ttl`, `life`, `dmg`. A missile (`kind: 'missile'`, right click, `d.cast`, cooldown `d.mcd` ticks, `d.missiles` per cast) turns toward the nearest other living dragon within 18 units. A barrel tip inside a wall emits the impact right away instead of a bullet.
-- Events: `step()` rebuilds `s.events` each tick: `muzzle`, `wall` (with surface point by bisecting the last step, `edge` for the border), `fizzle`, `boom`, `death`, `pickup`, `level`, `scrape`. The sim never reads them; the server will send them with the snapshot (Phase 3) or the client can derive them.
+- Events: `step()` rebuilds `s.events` each tick: `muzzle`, `wall` (with surface point by bisecting the last step, `edge` for the border), `fizzle`, `boom`, `death`, `pickup`, `level`, `scrape`, `bump`, `boost`. The sim never reads them; the server will send them with the snapshot (Phase 3) or the client can derive them.
 - Camera zoom: target view width = `min(MAX_VIEW, VIEW_W x (1 + ZOOM_PER_SIZE x (bulkOf(d) - 1)))`, eased. `bulkOf` (sim.js) = shard size x (1 + 0.03 per block beyond the start length).
 - Camera pan: after the zoom, the camera center is `head + pan`, where `pan` eases toward `PAN (0.4) x (cursor - screen center) / pixels per unit`. `toWorld` inverts the final, clamped camera, so aim stays exact at the map edge.
 - Sprites: `tankBody_sand.png` (hull), `tankSand_barrel1.png` (barrel), `bulletSand1.png` (bullet), `crosshair_white_large.png` (cursor), all Kenney CC0. Hull and bullet are multiplied by the dragon's color into a cached canvas (`tint()` in `render.js`); the barrel stays sand colored so it reads on any color. A sprite that fails to load falls back to the old squares / a plain barrel / a circle.
@@ -86,7 +86,9 @@ dragoon/
 - Head shield (Session 13): `d.shield` is a pool that only the HEAD has. `hurt(d, seg, amount)` soaks into it when `seg` is the head (bullets, missiles, grinding) and skips it for body blocks. Any damage sets `d.sdelay = SHIELD_DELAY`; `regen(d)` counts it down and then refills `SHIELD_REGEN` HP/s up to `statsOf(d).shieldMax`. A cut clamps the pool to the new cap.
 - Loot (Session 13): `drop` turns a module block into the orb of its own type; a plate or the head drops a random orb with chance `PLATE_ORB`; shards as before.
 - Looks (Session 13): `looks.js` loads `sprites/manifest.json` and maps `d.look` ids to files (unknown id = default). `render.js` loads images by path on first use (`img`, `tint`), draws each block with `block()` (own skins are 64x64: the head image at head size with its crown in front, the body image scaled 1.12; the Kenney hull keeps its 76 x 72 ratio), adds `moduleMark` (rim + icon) on module blocks, the chosen gun on `barrelsOf`, and the chosen bullet / missile per bullet owner. `drawLookPreview` draws the Settings preview. Bots get a random look in `main.js`.
-- Core (Session 14): block type `core` (`CORE_HP` 60), part of the starter body, not an orb. `hasCore(d)`, `powered(d)` = `d.dark <= 0`. `cutDead` sets `d.dark = CORE_DARK` when a cut takes the core; `power(s, d)` counts it down and calls `rebuildCore` at 0; `regen` only refills while `powered`; `centerCore` swaps `type/hp/max` between the core and the middle block when that is a plate (after growth and after a cut).
+- Core (Session 14): block type `core` (`CORE_HP` 60), part of the starter body, not an orb. `hasCore(d)`, `powered(d)` = `hasCore(d)`. Session 15: no outage timer, `rebuildCore` and `d.dark` are gone. A dragon without a core has no refill (`regen` needs `powered`) and no skill (`useSkill` needs `powered`) until `collect` makes the next orb it eats a core (`!hasCore(d) ? 'core' : ...`); `centerCore` swaps `type/hp/max` between the core and the middle block when that is a plate (after growth and after a cut).
+- Skills (Session 15): `d.equip` ('boost'), `d.use` (E held, input field `skill`), `d.scd` (cooldown ticks), `d.boost` (boost ticks left). `useSkill(s, d)` runs per dragon after `launch`: counts `scd` and `boost` down, ends a boost when there is no core, casts when `use`, `scd` is 0 and the core is up, emits `boost`. `moveDragon` moves the head at `BOOST_MULT` x speed while `d.boost > 0` and then ignores `GRIND_SLOW`. One skill only, so there is no skill list or selection yet (add `skills` / `sel` with the cards of Phase 7).
+- Dragon bump (Session 15): `bump(s, alive)` runs after every dragon has moved. For each pair of living dragons and each pair of blocks closer than `TOUCH` x sum of the circles (`hitK`), both blocks are pushed apart half the overlap each (then `pushOut` of walls), both are `hurt` by `BUMP_DPS x DT` once per tick (a `Set` of already hurt blocks), a touching head sets `d.grind` (slow next tick), and one `bump` event per dragon pair per tick is pushed (midpoint, direction, both colors). O(pairs x blocks^2): 6 dragons x 30 blocks piled together = 1.3 ms per tick.
 - Short = nimble (Session 14): `nimbleOf(d)` (0 from `NIMBLE_LEN` blocks up, 1 for a lone head) feeds `turnRate(d)` and `hitK(d)`; `hitK` replaces `scaleOf` in `hitDragon` and `isDead` only (wall radii and drawing keep `scaleOf`). `hitDragon` is exported for the armor tests.
 - Bot targeting (Session 14): `targetBlock` in `bot.js` picks the frontmost gun block or core that `covered` says nothing blocks (sticky in `bot.tb`); `LEVELS` flags `parts`, `armor` (head HP fraction), `armorRange`. The bot input `aim` is the wanted aim; the sim turns the turret.
 - Events added: `hit` (bullet hit, `shield` flag), `grind` (head on a wall), `cut` (chain cut). A missile hit is a `boom`.
@@ -102,12 +104,12 @@ state = {
           frags: 0, level: 0,              // shards eaten, level (10 shards each)
           body: [{ x, y, px, py, hp, max, type }], // body[0] is the head; px/py = one tick ago; type 'head'|'plate'|'core'|'gun'|'rapid'|'missile'|'shield'
           aim, aimWant, fire, reload,      // turret angle (turns at AIM_TURN), wanted angle (cursor), trigger held, ticks until the next volley (built)
-          dark: 0,                         // built: ticks left of the core outage (0 = powered)
+          equip: 'boost', use: false, scd: 0, boost: 0,   // built (Session 15): the one equipped skill, E held, skill cooldown ticks, boost ticks left
           shield: 0, sdelay: 0,            // built: head shield HP (soaks head hits and grinding only), ticks until it refills
           look: { skin, gun, bullet, missile }, // built: cosmetic ids for render.js, step() never reads them
           grind: false, bot: 'easy'|'medium'|'hard'|undefined,   // built: head pressed into a wall last tick, bot level
           cast: false, mcd: 0,             // built: right click held, missile cooldown ticks (guns, rapid, missiles per cast and the shield cap come from the blocks: statsOf)
-          skills: ['missile'], sel: 0, cd: { missile: 0 },   // Phase 6+
+          skills: [...], sel: 0,           // Phase 7 (cards): a list to pick from, not needed while a dragon equips one skill
           perks: {}, status: { burn: 0, slow: 0 },           // Phase 7+
           pickups: 0, cardAt: 6, offer: null }
   },
@@ -116,13 +118,13 @@ state = {
   events: [{ t, x, y, ... }]               // this tick only, for effects (see Events)
 }
 ```
-Built dragons have name, color, alive, grind, angle, target, aim, aimWant, dark, fire, cast, reload, mcd, shield, sdelay, frags, level, look, body. Pickup type `'frag'` is a shard; the other four types are orbs (gun and rapid have an effect, shield and missile only add a block for now).
+Built dragons have name, color, alive, grind, angle, target, aim, aimWant, equip, use, scd, boost, fire, cast, reload, mcd, shield, sdelay, frags, level, look, body. Pickup type `'frag'` is a shard; the other four types are orbs (gun and rapid have an effect, shield and missile only add a block for now).
 
 ## Network protocol (JSON over WebSocket, PROPOSED)
 Client -> server:
 - `{t:'join', room, name, color}`
 - `{t:'input', angle, aim, fire}` about 20/s (angle = steering from WASD, aim = world-space radians from the head toward the cursor, fire = left button held; the solo client already passes exactly this object to `step()`)
-- `{t:'cast'}` right click, `{t:'select', i}` wheel/Q, `{t:'card', i}` pick card
+- `{t:'cast'}` right click, `skill` (E held) in the input message, `{t:'select', i}` wheel/Q only if skills ever need selecting, `{t:'card', i}` pick card
 Server -> client:
 - `{t:'joined', id, room}`
 - `{t:'state', ...state}` every tick
@@ -167,7 +169,10 @@ Canvas 2D (`translate`/`rotate` for squares and sprites, `globalCompositeOperati
 | Head carries a free base kit (1 barrel, 1 missile) | A cut must not leave a dragon unable to shoot | PROPOSED |
 | Plate 70 HP, modules 50 HP, an orb at its cap becomes a plate | Body is armor; no dead modules | PROPOSED |
 | Looks are `d.look` ids, cosmetic only | Server can relay four ids; no balance work | PROPOSED |
-| Core block: outage 5 s then rebuilt mid-body; the core is not an orb | Pass A item; keeps skills (Pass B) gated on one `powered(d)` | PROPOSED |
+| Core block: no core = no shield refill and no skill until the next orb grows one (it becomes the core); the core is not an orb | User answer in Pass B (Session 15), replaces the 5 s rebuild; skills gated on one `powered(d)` | CONFIRMED |
+| One equipped skill, cast with E (hold), no Q/wheel | User answer (Session 15): a dragon equips one skill | CONFIRMED |
+| Dragons grind each other (both blocks pushed apart and chipped), nothing kills by touching | User request (Session 15) | CONFIRMED (numbers PROPOSED) |
+| pixelfx used as exported sprite sheets (MIT), not as a library | Native `drawImage` is enough, no dependency, no bundler | PROPOSED |
 | Short = nimble from `NIMBLE_LEN` 10 blocks down | Softens the penalty of a cut | PROPOSED |
 | Turret turn rate 5 rad/s, 0.05 rad spread per neighbouring barrel | Shooting depth | PROPOSED |
 | Shared pure `step()` | Solo and server use identical logic | PROPOSED |

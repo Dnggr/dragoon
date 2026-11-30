@@ -1,6 +1,7 @@
 // Keyboard (WASD or arrows) -> the direction the dragon should turn toward.
 // Mouse -> cursor position (for aim and camera pan) and the held left button (fire).
-// Right click (held) = cast the missile. Wheel and cards arrive in Phases 6 and 7.
+// Right click (held) = cast the missile. E (held) = cast the equipped skill (Wing Boost). One skill is equipped, so there is
+// nothing for Q or the wheel to cycle yet. Cards arrive in Phase 7.
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up',
   KeyS: 'down', ArrowDown: 'down',
@@ -13,8 +14,9 @@ export function createInput(isActive) {
   let mouse = null;                   // { x, y } in CSS pixels (the canvas fills the window), null until the mouse moves
   let firing = false;
   let casting = false;
+  let skilling = false;
   const input = {
-    reset() { held.clear(); firing = false; casting = false; },
+    reset() { held.clear(); firing = false; casting = false; skilling = false; },
     // Screen-space angle in radians (W = up, D = right, diagonals by combining keys).
     // undefined when no direction is held, so the dragon keeps its heading.
     angle() {
@@ -25,14 +27,17 @@ export function createInput(isActive) {
     mouse() { return mouse; },
     firing() { return firing; },
     casting() { return casting; },
+    skilling() { return skilling; },
   };
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyE' && isActive()) skilling = true;
     const key = KEYS[e.code];
     if (!key || !isActive()) return;
     e.preventDefault();               // stop arrow keys from scrolling the page
     held.add(key);
   });
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyE') skilling = false;
     const key = KEYS[e.code];
     if (key) held.delete(key);
   });
@@ -48,6 +53,6 @@ export function createInput(isActive) {
     if (e.button === 2) casting = false;
   });
   window.addEventListener('contextmenu', (e) => { if (isActive() && e.target.id === 'canvas') e.preventDefault(); });   // no browser menu over the game
-  window.addEventListener('blur', () => { held.clear(); firing = false; casting = false; });   // no stuck keys or stuck trigger when the tab loses focus
+  window.addEventListener('blur', () => { held.clear(); firing = false; casting = false; skilling = false; });   // no stuck keys or stuck trigger when the tab loses focus
   return input;
 }
