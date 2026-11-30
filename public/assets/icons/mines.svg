@@ -1,0 +1,6 @@
+<!-- Dragoon Tail Mines icon, made for this project (CC0). White mine with a dark outline, spikes and a red light. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <g fill="none"><path d="M32 6v10M32 48v10M6 32h10M48 32h10M14 14l7 7M43 43l7 7M50 14l-7 7M21 43l-7 7" stroke="#14171f" stroke-width="10"/><path d="M32 6v10M32 48v10M6 32h10M48 32h10M14 14l7 7M43 43l7 7M50 14l-7 7M21 43l-7 7" stroke="#fff" stroke-width="4"/></g>
+  <circle cx="32" cy="32" r="15"/>
+  <circle cx="32" cy="32" r="6" fill="#ff5a4a" stroke-width="2.5"/>
+</svg>

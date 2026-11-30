@@ -1,5 +1,7 @@
 // Dragoon bots. Pure functions, no DOM, no timers: a bot reads the state and returns the same input object a player
-// sends ({ angle, aim, fire, cast }), so solo mode now and the Phase 3 server later can both run them.
+// sends ({ angle, aim, aimX, aimY, fire, cast, skill }), so solo mode now and the Phase 3 server later can both run them.
+// Skills: every bot has ONE skill (botSkill picks it from `skills`, the ones that level knows) and presses E by simple rules (wantsSkill).
+//   skills  the skills a bot of this level can carry         repairAt  head HP fraction under which it repairs
 // Difficulty is only these numbers (PROPOSED, tune in playtests, see docs/GAME_DESIGN.md):
 //   count   bots on the map          think  ticks between decisions (20 ticks = 1 s)    err    aim error in radians
 //   look    how far ahead it checks for walls          sight  sees a dragon this close
@@ -10,18 +12,21 @@
 //   armor   head HP fraction under which the bot coils up (0 = never), armorRange = how close the target must be: it turns in
 //           a tight circle in place, keeps firing, and the circling body covers the head. Measured: even with no coil in
 //           duels (37-34 in 150), wide versions lost, so keep it narrow (see docs/AI_ACTIVITY.md, Session 14)
-import { WEAPONS, BULLET_R, TICK_MS, HEAD_WALL_R, HEAD_R, SEG_R, hitsWall, scaleOf } from './sim.js';
+import { WEAPONS, BULLET_R, TICK_MS, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf } from './sim.js';
 
 export const LEVELS = {
-  easy:   { count: 3, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0 },
-  medium: { count: 4, think: 4,  err: 0.2,  look: 5, sight: 20, grab: 20, burst: 0.8, lead: false, avoid: true,  smart: true,  parts: true,  armor: 0, armorRange: 0 },
-  hard:   { count: 5, think: 1,  err: 0.05, look: 8, sight: 28, grab: 30, burst: 1,   lead: true,  avoid: true,  smart: true,  parts: true,  armor: 0.6, armorRange: 5 },
+  easy:   { count: 3, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0, skills: ['boost', 'repair'], repairAt: 0.4 },
+  medium: { count: 4, think: 4,  err: 0.2,  look: 5, sight: 20, grab: 20, burst: 0.8, lead: false, avoid: true,  smart: true,  parts: true,  armor: 0, armorRange: 0, skills: ['boost', 'repair', 'breath', 'mines'], repairAt: 0.5 },
+  hard:   { count: 5, think: 1,  err: 0.05, look: 8, sight: 28, grab: 30, burst: 1,   lead: true,  avoid: true,  smart: true,  parts: true,  armor: 0.6, armorRange: 5, skills: ['boost', 'repair', 'breath', 'emp', 'mines'], repairAt: 0.6 },
 };
 const DT = TICK_MS / 1000;
 const KEEP = WEAPONS.basic.range * 0.6;      // the distance a bot likes to circle its target at
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));       // an angle difference as the shortest signed angle
+
+// The skill a new bot of this level carries (random among the ones its level knows).
+export const botSkill = (level) => LEVELS[level].skills[Math.floor(Math.random() * LEVELS[level].skills.length)];
 
 export function newBot(level) {
   return { cfg: LEVELS[level], t: 0, wander: rand(0, 6.28), side: Math.random() < 0.5 ? 1 : -1, hold: true, out: {} };
@@ -107,13 +112,30 @@ function nearestPickup(s, h, max) {
   return best;
 }
 
+// Does the bot press E? One rule per skill, only the equipped one counts (the sim ignores E while it cools down or has no core).
+// n = the foe it fights { o, dd, td, toFoe, aimed, fleeing } or undefined when nobody is in sight.
+//   boost: pressed into a wall or another dragon (d.grind), or running away from a fight
+//   repair: head HP under cfg.repairAt          breath: the target block is inside the flame range and the turret points at it
+//   emp: a shielded foe is inside the pulse     mines: a foe is close and beside or behind us (chased)
+function wantsSkill(d, cfg, n) {
+  const h = d.body[0];
+  switch (d.equip) {
+    case 'boost': return d.grind || !!n?.fleeing;
+    case 'repair': return h.hp < h.max * cfg.repairAt;
+    case 'breath': return !!n && n.aimed && n.td < BREATH_RANGE * 0.9;
+    case 'emp': return !!n && n.o.shield > 0 && !n.o.emp && n.dd < EMP_RADIUS * 0.9;
+    case 'mines': return !!n && n.dd < 12 && Math.abs(wrap(d.angle - n.toFoe)) > 1.2;
+    default: return false;
+  }
+}
+
 // Called every tick. It decides every cfg.think ticks and repeats its last input in between (slow bots react late).
 export function botInput(s, id, bot) {
   const d = s.dragons[id], cfg = bot.cfg;
   if (!d?.alive || ++bot.t % cfg.think) return bot.out;
   const h = d.body[0];
   const foe = nearestFoe(s, id, h, cfg.sight);
-  let want, aim = d.aimWant, fire = false, cast = false;
+  let want, aim = d.aimWant, aimX, aimY, fire = false, cast = false, near;
   if (foe) {
     const { o, head: f, dd } = foe;
     const tb = targetBlock(h, o, cfg, bot), td = dist(h.x, h.y, tb.x, tb.y);   // the block we shoot at and how far it is
@@ -124,12 +146,18 @@ export function botInput(s, id, bot) {
       ty += ((tb.y - tb.py) / DT) * secs;
     }
     aim = Math.atan2(ty - h.y, tx - h.x) + rand(-cfg.err, cfg.err);
+    aimX = h.x + Math.cos(aim) * td;                          // the crosshair point: the same angle error, at the target's distance, so every barrel converges there like a player's
+    aimY = h.y + Math.sin(aim) * td;
     const toFoe = Math.atan2(f.y - h.y, f.x - h.x);
-    want = dd > KEEP ? toFoe : toFoe + bot.side * 1.4;       // far: close in. near: circle around it
+    const keep = d.equip === 'breath' ? BREATH_RANGE * 0.8 : d.equip === 'emp' ? EMP_RADIUS * 0.8 : KEEP;   // flame and EMP bots close in first
+    want = dd > keep ? toFoe : toFoe + bot.side * 1.4;       // far: close in. near: circle around it
     if (cfg.armor && td < cfg.armorRange && h.hp < h.max * cfg.armor) want = d.angle + bot.side * 1;   // wounded and the target close: coil (tight circle in place, keep firing), the body covers the head
-    if (cfg.smart && h.hp < h.max * 0.3) want = toFoe + Math.PI;   // hurt: run away
+    const fleeing = cfg.smart && h.hp < h.max * 0.3;
+    if (fleeing) want = toFoe + Math.PI;   // hurt: run away
     bot.hold = Math.random() < cfg.burst;
-    const sees = !cfg.smart || (lineClear(s, h, tb) && Math.abs(wrap(d.aim - aim)) < 0.3);   // wall free, and the turret (limited turn rate) already points there
+    const aimed = Math.abs(wrap(d.aim - aim)) < 0.3;
+    const sees = !cfg.smart || (lineClear(s, h, tb) && aimed);   // wall free, and the turret (limited turn rate) already points there
+    near = { o, dd, td, toFoe, aimed, fleeing };
     fire = bot.hold && sees && td < WEAPONS.basic.range * 0.95;
     cast = cfg.smart && sees && td < WEAPONS.missile.range * 0.9;
   } else {
@@ -141,6 +169,6 @@ export function botInput(s, id, bot) {
   }
   const angle = freeHeading(s, d, want, cfg);
   bot.wander = angle;
-  bot.out = { angle, aim, fire, cast };
+  bot.out = { angle, aim, aimX, aimY, fire, cast, skill: wantsSkill(d, cfg, near) };
   return bot.out;
 }

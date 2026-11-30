@@ -1,6 +1,6 @@
 // Guest settings saved in the browser. No login, nothing leaves the device.
 const KEY = 'dragoon.settings';
-const DEFAULTS = { name: 'Player', color: '#e8453c', glow: true, skin: 'classic', gun: 'cannon', bullet: 'classic', missile: 'classic' };
+const DEFAULTS = { name: 'Player', color: '#e8453c', glow: true, skin: 'classic', gun: 'cannon', bullet: 'classic', missile: 'classic', skill: 'boost' };
 
 export function loadSettings() {
   try {

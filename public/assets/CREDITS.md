@@ -1,7 +1,7 @@
 # Asset credits
 
 ## Made for Dragoon (CC0)
-`icons/gun.svg`, `icons/rapid.svg`, `icons/shield.svg`, `icons/missile.svg`, `icons/bot.svg` and `sprites/cannon.svg` were drawn for this project (Session 11) and are CC0; `icons/core.svg` was added the same way in Session 14. They replace the earlier game-icons.net pistol / fast-forward / shield / rocket icons and the Kenney sand barrels.
+`icons/gun.svg`, `icons/rapid.svg`, `icons/shield.svg`, `icons/missile.svg`, `icons/bot.svg` and `sprites/cannon.svg` were drawn for this project (Session 11) and are CC0; `icons/core.svg` was added the same way in Session 14, and `icons/repair.svg`, `icons/breath.svg`, `icons/emp.svg`, `icons/mines.svg` in Session 16 (all CC0). They replace the earlier game-icons.net pistol / fast-forward / shield / rocket icons and the Kenney sand barrels.
 
 ## Sprite bundle made for Dragoon (CC0, Session 12)
 All drawn for this project by `tools/gen-sprites.mjs` (plain SVG strings, no outside art): `sprites/skins/*_{head,body}.svg` (16 dragon skins), `sprites/guns/*.svg` (13 barrels), `sprites/bullets/*.svg` (12), `sprites/missiles/*.svg` (8), plus `sprites/manifest.json` and `sprites/preview.html`. Edit the script and run `node tools/gen-sprites.mjs` from the repo root to change or add variations. Used by the game since Session 13: Settings picks the skin, gun, bullet and missile (`public/looks.js`, `render.js`).

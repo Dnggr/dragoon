@@ -1,0 +1,5 @@
+<!-- Dragoon EMP Pulse icon, made for this project (CC0). White bolt with a dark outline inside two cyan pulse rings. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <g fill="none" stroke="#6fd8ff" stroke-width="4"><circle cx="32" cy="32" r="27"/><circle cx="32" cy="32" r="19" stroke-opacity="0.6"/></g>
+  <path d="M36 6L16 36h12l-4 22 24-32H35z"/>
+</svg>

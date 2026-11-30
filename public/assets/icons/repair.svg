@@ -1,0 +1,5 @@
+<!-- Dragoon Repair Nanites icon, made for this project (CC0). White cross with a dark outline, the nanite dots are the only colored part. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M24 8h16v16h16v16H40v16H24V40H8V24h16z"/>
+  <g fill="#7dffb2" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><circle cx="52" cy="12" r="4"/><circle cx="12" cy="52" r="4"/><circle cx="52" cy="52" r="4"/></g>
+</svg>

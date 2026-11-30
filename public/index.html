@@ -21,7 +21,7 @@
       <button id="btn-join" disabled>Join</button>
     </div>
     <button id="btn-settings">Settings</button>
-    <p class="hint">WASD to steer, mouse to aim and fire, E for Wing Boost. Practice is solo, the bot buttons add opponents. Rooms (multiplayer) arrive in Phase 3.</p>
+    <p class="hint">WASD to steer, mouse to aim and fire, E for your skill (pick it in Settings). Practice is solo, the bot buttons add opponents. Rooms (multiplayer) arrive in Phase 3.</p>
     <p class="hint">Floor emblem: game-icons.net by Lorc (CC BY 3.0). Hull, bullets and effects: Kenney (CC0). Icons and cannon: made for Dragoon (CC0)</p>
   </section>
 
@@ -36,22 +36,26 @@
     <label>Bullet <select id="set-bullet"></select></label>
     <label>Missile <select id="set-missile"></select></label>
     <p class="hint">Looks are cosmetic only: same range, damage and hitbox for everyone. Bots get random looks.</p>
+    <label>Skill (E) <select id="set-skill"></select></label>
+    <p class="hint">Your one skill on E. It changes play, not looks, and takes effect when you spawn. Bots get a random skill of their level.</p>
     <button id="btn-back">Back</button>
   </section>
 
   <section id="game" hidden>
     <canvas id="canvas"></canvas>
     <div id="hud"></div>
+    <div id="feed"></div>
+    <div id="standing" hidden></div>
     <div id="weapons">
-      <div class="slot" id="w-gun" title="Gun: barrels. The head has one, every gun block adds one (left click fires)"><img src="assets/icons/gun.svg" alt="Gun"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-gun" title="Gun: barrels. The head has one, every gun block adds one (left click fires). Gun blocks past the 4th are automatic tail guns: they shoot the nearest enemy by themselves for a fraction of the damage"><img src="assets/icons/gun.svg" alt="Gun"><span><b></b><small></small></span></div>
       <div class="slot" id="w-rapid" title="Rapid: fire rate, +10% per rapid block"><img src="assets/icons/rapid.svg" alt="Rapid"><span><b></b><small></small></span></div>
       <div class="slot" id="w-shield" title="Shield: covers the HEAD only (body hits bypass it), +40 per shield block, refills after 4 s without damage"><img src="assets/icons/shield.svg" alt="Shield"><span><b></b><small></small></span></div>
       <div class="slot" id="w-core" title="Core: one per dragon, mid-body. It powers the shield refill and the skill (E). Cut it and both stop until you grow a new core: the next orb you eat becomes the core"><img src="assets/icons/core.svg" alt="Core"><span><b></b><small></small></span></div>
-      <div class="slot" id="w-boost" title="Wing Boost (E): 1.5 s of double speed, a dash and a way out of a wall (ignores the wall slow). 10 s cooldown. Needs a core"><img src="assets/icons/boost.svg" alt="Wing Boost"><span><b></b><small></small></span></div>
+      <div class="slot" id="w-skill" title="Your skill (E)"><img src="assets/icons/boost.svg" alt="Skill"><span><b></b><small></small></span></div>
       <div class="slot" id="w-missile" title="Missile: right click, homing. The head launches one, every missile pod adds one per cast"><img src="assets/icons/missile.svg" alt="Missile"><span><b></b><small></small></span></div>
     </div>
     <button id="btn-leave">Leave</button>
-    <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles, E for Wing Boost (double speed for 1.5 s). Eat shards to level up, an orb becomes a block of its own type at your tail (Gun = +1 barrel, Rapid = faster fire, Missile pod = +1 per cast, Shield = head shield); cut blocks drop their orb. Your body is armor: the shield only covers the head. The green glowing core powers the shield refill and your skill: if a cut takes it, both stop until you grow a new core (the next orb you eat becomes the core). A short dragon turns faster and is harder to hit. The turret turns at a limited speed, and every extra barrel spreads the shots a bit more (5 barrels = a close-range shotgun). Walls and the border grind you: your head slows down and loses HP while it scrapes, so steer away. Touching another dragon grinds both of you: you push each other apart and every block that touches loses HP, nobody dies from the touch alone.</p>
+    <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles, E for your skill (Wing Boost, Repair Nanites, Fire Breath, EMP Pulse or Tail Mines, picked in Settings). Eat shards to level up, an orb becomes a block of its own type at your tail (Gun = +1 barrel, and past the 4th gun block an automatic tail gun, Rapid = faster fire, Missile pod = +1 per cast, Shield = head shield); cut blocks drop their orb. Your body is armor: the shield only covers the head. The green glowing core powers the shield refill and your skill: if a cut takes it, both stop until you grow a new core (the next orb you eat becomes the core). A short dragon turns faster and is harder to hit. Every barrel shoots at your crosshair from its own block. The turret turns at a limited speed (a fast flick lags), and every extra barrel spreads the shots a bit more (5 barrels = a close-range shotgun). The top right shows the standing (kills / deaths), a banner at the top shows who killed whom. Walls and the border grind you: your head slows down and loses HP while it scrapes, so steer away. Touching another dragon grinds both of you: you push each other apart and every block that touches loses HP, nobody dies from the touch alone.</p>
     <div id="dead" hidden>
       <h2>Your dragon fell</h2>
       <p>Your body scattered into pickups.</p>

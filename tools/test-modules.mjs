@@ -1,17 +1,18 @@
-// Pass A + B tests (typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
-// bots, Wing Boost on E, dragons grinding each other instead of dying). Run from the repo root: node tools/test-modules.mjs
+// Pass A + B + Session 17 tests (crosshair aim, kill credit, score; typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
+// bots, the five skills on E, Burn and EMP, tail mines, automatic tail guns, dragons grinding each other instead of dying).
+// Run from the repo root: node tools/test-modules.mjs
 // No dependencies. Exits with code 1 if anything fails.
-import { createState, addDragon, step, statsOf, barrelsOf, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN } from '../public/shared/sim.js';
-import { newBot, botInput } from '../public/shared/bot.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN } from '../public/shared/sim.js';
+import { LEVELS, newBot, botInput, botSkill } from '../public/shared/bot.js';
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
 
 // A dragon in the middle of a big empty map, flying right, with the given block types behind the head.
-function setup(types = [], id = 'a') {
-  const s = createState(400, 400, []);
-  const d = addDragon(s, id, id, '#f00');
+function setup(types = [], id = 'a', equip, walls = []) {
+  const s = createState(400, 400, walls);
+  const d = addDragon(s, id, id, '#f00', undefined, equip);
   d.angle = d.target = 0;
   const all = ['head', ...types];
   d.body = all.map((type, i) => {
@@ -66,9 +67,9 @@ const types = (d) => d.body.map((b) => b.type);
 // ---- caps: a capped orb is only a plate ----
 {
   const { s, d } = setup(['plate', 'core']);
-  for (let i = 0; i < 6; i++) eat(s, d, 'gun');
-  ok(statsOf(d).guns === MAX_GUNS && d.body.filter((b) => b.type === 'gun').length === 4, 'gun blocks stop at 4 (5 barrels with the head)');
-  ok(d.body.length === 1 + 2 + 6 && d.body.slice(-2).every((b) => b.type === 'plate'), 'orbs past the cap still grow the body, as plates');
+  for (let i = 0; i < 12; i++) eat(s, d, 'gun');
+  ok(statsOf(d).guns === MAX_GUNS && statsOf(d).autos === MAX_AUTO && d.body.filter((b) => b.type === 'gun').length === MAX_GUNS - 1 + MAX_AUTO, 'gun blocks stop at 8: 4 manual (5 barrels with the head) + 4 automatic tail guns');
+  ok(d.body.length === 1 + 2 + 12 && d.body.slice(-4).every((b) => b.type === 'plate'), 'orbs past the cap still grow the body, as plates');
   for (let i = 0; i < 5; i++) eat(s, d, 'shield');
   ok(statsOf(d).shieldMax === 120 && d.body.filter((b) => b.type === 'shield').length === 3, 'shield blocks stop at 3 (120)');
   for (let i = 0; i < 7; i++) eat(s, d, 'rapid');
@@ -562,6 +563,460 @@ function rays(s, d, from = 0, to = 360, R = 8) {
   ok(near(turnOf('hard', 1, 4), 1.4, 0.02), 'Hard at full HP circles as usual (1.4)');
   ok(near(turnOf('hard', 0.5, 8), 1.4, 0.02), 'Hard, wounded but the target is 8 units away: no coil');
   ok(near(turnOf('medium', 0.5, 4), 1.4, 0.02), 'Medium never coils');
+}
+
+// ---- helpers for the skill and tail gun tests ----
+// Dragons that fly right at the same speed keep their distances inside one step(), so restoring every block after each step
+// holds a scene still.
+function pinned(list) {
+  const mem = list.map((d) => d.body.map((b) => [b.x, b.y]));
+  return () => list.forEach((d, k) => d.body.forEach((b, i) => { [b.x, b.y] = mem[k][i]; b.px = b.x; b.py = b.y; }));
+}
+// A dragon `id` flying right with its head at (hx, hy) and `types` trailing to the left, full HP.
+function mkFoe(s, id, hx, types = ['head', 'plate', 'plate', 'plate'], hy = 200, equip) {
+  const f = addDragon(s, id, id, '#0f0', undefined, equip);
+  f.angle = f.target = f.aim = f.aimWant = 0;
+  f.body = types.map((type, i) => {
+    const hp = type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : type === 'core' ? CORE_HP : SEG_HP, x = hx - 0.8 * i;
+    return { x, y: hy, px: x, py: hy, hp, max: hp, type };
+  });
+  return f;
+}
+const seen = (s, t) => s.events.filter((e) => e.t === t).length;
+
+// ---- equip: one of the five skills, anything else is Wing Boost ----
+{
+  const s = createState(200, 150, []);
+  ok(SKILLS.length === 5 && SKILLS.every((k) => k in SKILL_CD), 'five skills, each with a cooldown');
+  ok(SKILLS.every((k, i) => addDragon(s, `d${i}`, 'D', '#f00', undefined, k).equip === k), 'addDragon equips any of them');
+  ok(addDragon(s, 'x', 'X', '#f00', undefined, 'laser').equip === 'boost' && addDragon(s, 'y', 'Y', '#f00').equip === 'boost', 'an unknown or missing skill id becomes Wing Boost');
+}
+
+// ---- tail guns: gun blocks past the 4th are automatic and weak ----
+{
+  const { s, d } = setup(['gun', 'gun', 'gun', 'gun', 'gun']);
+  ok(barrelsOf(d).length === MAX_GUNS && autosOf(d).length === 1 && autosOf(d)[0] === d.body[5] && statsOf(d).autos === 1, 'the 5th gun block is an automatic tail gun, the head and the first 4 gun blocks are the manual barrels');
+  d.fire = true;
+  step(s);
+  ok(s.bullets.length === 5 && s.bullets.every((b) => b.kind === 'basic'), 'the trigger fires only the 5 manual barrels, the tail gun has no target and stays quiet');
+}
+{
+  const { s, d } = setup(['gun', 'gun', 'gun', 'gun', 'gun']);
+  mkFoe(s, 'f', 204);                                    // its nearest block is 5.6 units from the tail gun at x 196
+  step(s);                                               // nobody holds fire
+  const autos = s.bullets.filter((b) => b.kind === 'auto');
+  ok(autos.length === 1 && s.bullets.length === 1 && autos[0].owner === 'a', 'a foe in range: the tail gun shoots by itself (no trigger held, no aim)');
+  ok(near(autos[0].dmg, WEAPONS.auto.dmg) && WEAPONS.auto.dmg <= WEAPONS.basic.dmg / 4, `its shot does ${WEAPONS.auto.dmg} damage against ${WEAPONS.basic.dmg} for a manual barrel (much smaller)`);
+  ok(Math.abs(autosOf(d)[0].ta) < 0.1 && autos[0].vx > 0, 'its barrel turns toward the foe (ta) and the shot flies that way');
+  ok(seen(s, 'muzzle') === 1 && s.events.find((e) => e.t === 'muzzle').small === true, 'with a small muzzle flash');
+}
+{
+  const { s } = setup(['gun', 'gun', 'gun', 'gun', 'gun']);
+  mkFoe(s, 'f', 214);                                    // 15.6 units away: out of the tail gun's range (10)
+  step(s);
+  ok(s.bullets.length === 0, 'a foe out of range (10 units): no shot');
+  for (const wall of [true, false]) {
+    const { s: w } = setup(['gun', 'gun', 'gun', 'gun', 'gun'], 'a', undefined, wall ? [{ x: 201.4, y: 150, w: 1, h: 100 }] : []);
+    mkFoe(w, 'f', 206);
+    step(w);
+    ok(w.bullets.length === (wall ? 0 : 1), wall ? 'a wall between the tail gun and the foe: no shot' : 'control without the wall: it shoots');
+  }
+}
+{
+  const { s, d } = setup(['gun', 'gun', 'gun', 'gun', 'gun']);
+  const f = mkFoe(s, 'f', 206);
+  const reset = pinned([d, f]);
+  let volleys = 0;
+  for (let i = 0; i < 60; i++) { step(s); reset(); volleys += s.events.filter((e) => e.t === 'muzzle' && e.small).length; }
+  ok(volleys === Math.ceil(60 / AUTO_TICKS), `one volley every ${AUTO_TICKS} ticks (${volleys} in 60 ticks)`);
+  ok(f.body.some((b) => b.hp < b.max), 'and the shots do land on the foe');
+}
+{
+  const { s, d } = setup(['gun', 'gun', 'gun', 'gun', 'gun', 'gun']);        // 6 gun blocks: the 5th and 6th are tail guns
+  ok(statsOf(d).autos === 2, 'two tail guns with six gun blocks');
+  d.body[5].hp = 0;                                      // the 5th gun block (the first tail gun): everything behind it goes too
+  step(s);
+  ok(types(d).join() === 'head,gun,gun,gun,gun' && statsOf(d).autos === 0 && barrelsOf(d).length === 5, 'a cut at the tail takes the tail guns first, the 5 manual barrels stay');
+  ok(s.pickups.filter((p) => p.type === 'gun').length >= 2, 'and they drop gun orbs');
+}
+{
+  const s = createState(200, 150, []);
+  for (let k = 0; k < 6; k++) {
+    const d = addDragon(s, `d${k}`, 'd', '#fff');
+    d.body = Array.from({ length: 30 }, (_, i) => ({ x: 60 + k * 14 + (i % 6) * 0.6, y: 60 + (i % 5) * 0.6, px: 60, py: 60, hp: 70, max: 70, type: i === 0 ? 'head' : i < 9 ? 'gun' : 'plate' }));
+  }
+  const t0 = performance.now();
+  for (let i = 0; i < 100; i++) step(s);
+  const ms = (performance.now() - t0) / 100;
+  ok(ms < 5 && Object.values(s.dragons).every((d) => d.body.every((b) => Number.isFinite(b.x))), `6 dragons x 30 blocks with 4 tail guns each: ${ms.toFixed(2)} ms per tick, no NaN`);
+}
+
+// ---- Fire Breath ----
+{
+  // the foe's nearest block is body[3], 2.1 units from our head, body[2] is 2.9, body[1] 3.7, the head 4.5 (out of range 4)
+  const { s, d } = setup(['plate', 'core', 'plate'], 'a', 'breath');
+  const f = mkFoe(s, 'f', 204.5);
+  const reset = pinned([d, f]);
+  step(s, { a: { skill: true } }); reset();
+  ok(d.breath === BREATH_TICKS && d.scd === SKILL_CD.breath && f.body[3].hp === PLATE_HP && f.burn === 0, 'E casts Fire Breath: the flame timer and the 9 s cooldown start, nothing burns in the cast tick');
+  let flames = 0;
+  for (let i = 0; i < BREATH_TICKS; i++) { step(s); reset(); flames += seen(s, 'flame'); }
+  ok(flames === BREATH_TICKS && d.breath === 0, `the flame lasts ${BREATH_TICKS} ticks (2 s), one flame event per tick`);
+  ok(near(f.body[3].hp, PLATE_HP - 12 * 2, 1e-6), '12 damage per second for 2 s = 24 on the nearest block of the foe');
+  ok(f.body[2].hp === PLATE_HP && f.body[1].hp === PLATE_HP, 'only the FIRST block in the cone is hurt (the body is armor), the ones behind it are not');
+  ok(f.burn > 0 && f.body[0].hp < HEAD_HP, 'the foe burns, and the burn hurts its head (out of the cone itself)');
+  for (let i = 0; i < 70; i++) { step(s); reset(); }
+  const burned = HEAD_HP - f.body[0].hp;
+  ok(f.burn === 0 && burned > 14.6 && burned < 15, `the burn runs out 3 s after the last flame (head lost ${burned.toFixed(2)} = ${BURN_DPS} per second for about 5 s)`);
+  ok(near(f.body[3].hp, PLATE_HP - 24, 1e-6), 'and it hurts nothing else once the flame is over');
+}
+{
+  const { s, d } = setup(['plate', 'core', 'plate'], 'a', 'breath');
+  const f = mkFoe(s, 'f', 203, ['head', 'plate', 'plate', 'plate'], 203);        // 45 to 84 degrees off the aim: outside the cone
+  const reset = pinned([d, f]);
+  step(s, { a: { skill: true } }); reset();
+  for (let i = 0; i < 20; i++) { step(s); reset(); }
+  ok(f.body.every((b) => b.hp === b.max) && f.burn === 0, 'a foe beside us (outside the cone of 0.45 rad each side) is not hurt');
+}
+for (const wall of [true, false]) {
+  const { s, d } = setup(['plate', 'core', 'plate'], 'a', 'breath', wall ? [{ x: 201.4, y: 150, w: 1, h: 100 }] : []);
+  const f = mkFoe(s, 'f', 205.2);
+  const reset = pinned([d, f]);
+  step(s, { a: { skill: true } }); reset();
+  for (let i = 0; i < 20; i++) { step(s); reset(); }
+  ok(wall ? f.body.every((b) => b.hp === b.max) && f.burn === 0 : f.body[3].hp < PLATE_HP && f.burn > 0, wall ? 'a wall between us and the foe stops the flame' : 'control without the wall: the flame hits');
+}
+{
+  const { s, d } = setup(['plate', 'core', 'plate'], 'a', 'breath');
+  d.body[2].hp = 0;                                      // no core: the skill does nothing
+  step(s);
+  step(s, { a: { skill: true } });
+  ok(!hasCore(d) && d.breath === 0 && d.scd === 0, 'no core: E does nothing for Fire Breath either');
+}
+
+// ---- Repair Nanites ----
+{
+  const { s, d } = setup(['plate', 'core', 'plate'], 'a', 'repair');
+  d.body[0].hp = 60;
+  d.body[1].hp = 10;
+  step(s, { a: { skill: true } });
+  ok(d.heal === REPAIR_TICKS && d.scd === SKILL_CD.repair && seen(s, 'repair') === 1 && d.body[0].hp === 60, 'E casts Repair Nanites: the heal timer and the long cooldown start, nothing is healed in the cast tick');
+  ok(SKILL_CD.repair > SKILL_CD.boost && SKILL_CD.repair > SKILL_CD.breath && SKILL_CD.repair > SKILL_CD.emp, 'its cooldown is the longest of the skills (no other healing exists)');
+  for (let i = 0; i < REPAIR_TICKS / 2; i++) step(s);
+  ok(near(d.body[0].hp, 60 + REPAIR_HP / 2, 1e-6), `2 s in: half of the ${REPAIR_HP} HP is back`);
+  for (let i = 0; i < REPAIR_TICKS / 2; i++) step(s);
+  ok(near(d.body[0].hp, 60 + REPAIR_HP, 1e-6) && d.heal === 0, `4 s in: all ${REPAIR_HP} HP are back and the heal is over`);
+  ok(d.body[1].hp === 10, 'only the head is healed, a damaged body block stays damaged');
+}
+{
+  const { s, d } = setup(['plate', 'core'], 'a', 'repair');
+  d.body[0].hp = 140;
+  step(s, { a: { skill: true } });
+  for (let i = 0; i < REPAIR_TICKS + 2; i++) step(s);
+  ok(d.body[0].hp === HEAD_HP, 'healing stops at the head\'s max HP');
+  const { s: s2, d: e } = setup(['plate', 'core'], 'a', 'repair');
+  e.body[0].hp = 50;
+  step(s2, { a: { skill: true } });
+  for (let i = 0; i < 20; i++) step(s2);
+  e.emp = 3;
+  step(s2);
+  const hp = e.body[0].hp;
+  for (let i = 0; i < 10; i++) step(s2);
+  ok(e.heal === 0 && near(e.body[0].hp, hp, 1e-9), 'an EMP stops a running repair');
+}
+
+// ---- Burn (status) ----
+{
+  const { s, d } = setup([]);
+  d.burn = BURN_TICKS;
+  for (let i = 0; i < BURN_TICKS; i++) step(s);
+  ok(d.burn === 0 && near(HEAD_HP - d.body[0].hp, BURN_DPS * 3, 1e-6), `burn: ${BURN_DPS} damage per second for 3 s = ${BURN_DPS * 3} on the head, then it is over`);
+  const { s: s2, d: e } = setup([]);
+  e.burn = 20;
+  e.shield = 2;
+  for (let i = 0; i < 20; i++) step(s2);
+  ok(near(e.shield, 0) && near(HEAD_HP - e.body[0].hp, BURN_DPS - 2, 1e-6), 'the head shield soaks burn damage like any head damage');
+}
+
+// ---- EMP pulse ----
+{
+  const { s, d } = setup(['plate', 'core', 'plate'], 'a', 'emp');
+  const f = mkFoe(s, 'f', 206, ['head', 'plate', 'core', 'plate', 'shield'], 200, 'boost');     // head 6 units away, its nearest block 2.8
+  const g = mkFoe(s, 'g', 300);                                                                    // far outside the pulse
+  f.shield = 20;
+  f.sdelay = 0;
+  f.boost = 10;
+  const reset = pinned([d, f, g]);
+  step(s, { a: { skill: true } }); reset();
+  ok(f.emp >= EMP_TICKS - 1 && f.emp <= EMP_TICKS && seen(s, 'emp') === 1 && d.scd === SKILL_CD.emp, `EMP pulse: a foe with ANY block within ${EMP_RADIUS} units (not only the head) is disabled for about ${EMP_TICKS / 20} s`);
+  ok(f.boost === 0 && g.emp === 0 && d.emp === 0, 'its running skill stops, a far dragon and the caster are not affected');
+  for (let i = 0; i < 10; i++) { step(s); reset(); }
+  ok(near(f.shield, 20), 'the EMP\'d dragon\'s shield does not refill (it would have, the quiet timer is 0)');
+  step(s, { f: { skill: true } }); reset();
+  ok(f.boost === 0 && f.scd === 0, 'and it cannot cast its skill');
+  const hp0 = f.body[0].hp;
+  shootAt(s, 'a', f.body[0], 'basic', 10);
+  ok(near(f.body[0].hp, hp0 - 10) && near(f.shield, 20), 'a hit on the head under EMP goes straight to the head, the shield soaks nothing (and keeps its 20)');
+  let n = 0;
+  while (f.emp > 0 && n++ < 100) { step(s); }
+  ok(n <= EMP_TICKS, `the EMP is over after about ${EMP_TICKS} ticks (${n})`);
+  step(s);
+  ok(f.boost > 0, 'then the skill works again (E was still held)');
+  shootAt(s, 'a', f.body[0], 'basic', 10);
+  ok(near(f.shield, 10), 'and the shield soaks again, with the HP it had before');
+}
+{
+  const { s, d } = setup(['shield', 'core', 'plate']);
+  d.shield = 20; d.sdelay = 0; d.emp = 30;
+  for (let i = 0; i < 25; i++) step(s);
+  const during = d.shield;
+  for (let i = 0; i < 20; i++) step(s);
+  ok(near(during, 20) && d.shield > 20, 'no shield refill while the EMP lasts (25 ticks), refill again right after');
+}
+
+// ---- Tail mines ----
+{
+  const { s, d } = setup(['plate', 'core', 'plate', 'plate'], 'a', 'mines');
+  step(s, { a: { skill: true } });
+  const tail = d.body.at(-1), m = s.mines[0];
+  ok(s.mines.length === 1 && near(m.x, tail.x) && near(m.y, tail.y) && m.owner === 'a' && d.scd === SKILL_CD.mines && seen(s, 'mine') === 1, 'E drops a mine on the tail block and starts the cooldown');
+  for (let i = 0; i < 20; i++) step(s);
+  ok(s.mines.length === 1 && m.ttl === MINE_TTL - 20, 'the owner is immune (its own tail sat on the mine) and the mine ages');
+  // an enemy head arrives from below, moving up: after its move it is 0.58 units from the mine (mine 0.4 + head 0.5)
+  const f = addDragon(s, 'f', 'F', '#0f0');
+  f.angle = f.target = -Math.PI / 2;
+  f.body = Array.from({ length: 4 }, (_, i) => ({ x: m.x + 0.5, y: m.y + 0.6 + 0.8 * i, px: m.x + 0.5, py: m.y + 0.6 + 0.8 * i, hp: i ? PLATE_HP : HEAD_HP, max: i ? PLATE_HP : HEAD_HP, type: i ? 'plate' : 'head' }));
+  f.shield = 0;
+  step(s);
+  ok(s.mines.length === 0 && seen(s, 'boom') >= 1 && near(f.body[0].hp, HEAD_HP - MINE_DMG), `the first enemy block that touches it takes ${MINE_DMG} damage and the mine is gone`);
+}
+{
+  const { s, d } = setup(['plate', 'core', 'plate', 'plate'], 'a', 'mines');
+  step(s, { a: { skill: true } });
+  for (let i = 0; i < 20; i++) step(s);                  // the owner flies on, so its tail does not bump the foe
+  const m = s.mines[0];
+  const f = addDragon(s, 'f', 'F', '#0f0');
+  f.angle = f.target = -Math.PI / 2;
+  f.body = Array.from({ length: 3 }, (_, i) => ({ x: m.x + 0.5, y: m.y + 0.6 + 0.8 * i, px: m.x + 0.5, py: m.y + 0.6 + 0.8 * i, hp: i ? PLATE_HP : HEAD_HP, max: i ? PLATE_HP : HEAD_HP, type: i ? 'plate' : 'head' }));
+  f.shield = 40;
+  step(s);
+  ok(s.mines.length === 0 && near(f.shield, 40 - MINE_DMG) && f.body[0].hp === HEAD_HP, 'a mine on a shielded head is soaked by the shield first');
+}
+{
+  const { s, d } = setup(['plate', 'core', 'plate', 'plate'], 'a', 'mines');
+  const xs = [];
+  for (let i = 0; i < MAX_MINES + 1; i++) {
+    d.scd = 0;
+    step(s, { a: { skill: true } });
+    xs.push(s.mines.at(-1).x);
+    step(s, { a: { skill: false } });
+  }
+  ok(s.mines.length === MAX_MINES && s.mines.every((m, i) => near(m.x, xs[i + 1])), `at most ${MAX_MINES} mines per dragon: the 4th drops the oldest`);
+  s.mines[0].ttl = 1;
+  step(s);
+  ok(s.mines.length === MAX_MINES - 1, 'a mine whose time is up is removed');
+}
+
+// ---- bot skill rules ----
+{
+  // a bot 'b' at (100,100) heading right with a skill; foe = { dx, dy, shield, emp } puts a foe 'f' of 3 plates there
+  const press = (level, equip, { foe, hp = 1, grind = false } = {}) => {
+    const s = createState(200, 150, []);
+    const me = addDragon(s, 'b', 'B', '#f00', undefined, equip);
+    me.body.forEach((b, i) => { b.x = b.px = 100 - 0.8 * i; b.y = b.py = 100; });
+    me.angle = me.target = me.aim = me.aimWant = 0;
+    me.body[0].hp = me.body[0].max * hp;
+    me.grind = grind;
+    if (foe) {
+      const f = addDragon(s, 'f', 'F', '#0f0');
+      f.body = ['head', 'plate', 'plate'].map((type, i) => ({ x: 100 + foe.dx, y: 100 + foe.dy + 0.8 * i, px: 100 + foe.dx, py: 100 + foe.dy + 0.8 * i, hp: 70, max: 70, type }));
+      f.shield = foe.shield ?? 0;
+      f.emp = foe.emp ?? 0;
+    }
+    const bot = newBot(level);
+    bot.t = bot.cfg.think - 1;
+    return botInput(s, 'b', bot).skill;
+  };
+  ok(press('hard', 'boost', { grind: true }) && press('easy', 'boost', { grind: true }), 'boost: a bot pressed into a wall or another dragon (grind) boosts out');
+  ok(!press('hard', 'boost') && !press('hard', 'boost', { foe: { dx: 10, dy: 0 } }), 'boost: not when nothing is wrong');
+  ok(press('hard', 'boost', { foe: { dx: 10, dy: 0 }, hp: 0.2 }) && !press('easy', 'boost', { foe: { dx: 10, dy: 0 }, hp: 0.2 }), 'boost: a smart bot (Medium, Hard) boosts away from a fight at low HP, Easy does not run');
+  ok(press('hard', 'repair', { hp: 0.55 }) && !press('hard', 'repair', { hp: 0.7 }), `repair: Hard repairs under ${LEVELS.hard.repairAt * 100}% head HP, not above`);
+  ok(!press('easy', 'repair', { hp: 0.45 }) && press('easy', 'repair', { hp: 0.3 }), `repair: Easy waits until ${LEVELS.easy.repairAt * 100}%`);
+  ok(press('hard', 'breath', { foe: { dx: 3, dy: 0 } }) && !press('hard', 'breath', { foe: { dx: 8, dy: 0 } }), `breath: only at close range (under ${BREATH_RANGE} units)`);
+  ok(!press('hard', 'breath', { foe: { dx: 0, dy: 3 } }), 'breath: not while the turret points somewhere else');
+  ok(press('hard', 'emp', { foe: { dx: 3, dy: 0, shield: 40 } }) && !press('hard', 'emp', { foe: { dx: 3, dy: 0, shield: 0 } }), 'emp: only at a SHIELDED target');
+  ok(!press('hard', 'emp', { foe: { dx: 7, dy: 0, shield: 40 } }) && !press('hard', 'emp', { foe: { dx: 3, dy: 0, shield: 40, emp: 10 } }), `emp: not outside ${EMP_RADIUS} units, not on a target that already has one`);
+  ok(press('hard', 'mines', { foe: { dx: -6, dy: 0 } }) && !press('hard', 'mines', { foe: { dx: 6, dy: 0 } }) && !press('hard', 'mines', { foe: { dx: -15, dy: 0 } }), 'mines: a close foe behind us (chased) yes, one in front or far away no');
+  const known = Object.entries(LEVELS).every(([l, c]) => c.skills.every((k) => SKILLS.includes(k)));
+  let off = 0;
+  for (const l of Object.keys(LEVELS)) for (let i = 0; i < 40; i++) if (!LEVELS[l].skills.includes(botSkill(l))) off++;
+  ok(known && off === 0 && LEVELS.easy.skills.length === 2 && LEVELS.hard.skills.length === 5, 'botSkill only hands out the skills a level knows (Easy 2, Medium 4, Hard all 5)');
+}
+{
+  // in real fights a Hard bot with each skill casts it (8 games of 1000 ticks against a Hard bot, the second one has a shield pool for EMP)
+  const counts = {};
+  for (const equip of SKILLS) {
+    let casts = 0;
+    for (let g = 0; g < 8; g++) {
+      const s = createState(60, 45, []);
+      const a = addDragon(s, 'a', 'A', '#f00', undefined, equip), b = addDragon(s, 'b', 'B', '#0f0', undefined, equip === 'boost' ? 'repair' : 'boost');
+      if (!a || !b) { g--; continue; }
+      b.shield = 120;
+      const ba = newBot('hard'), bb = newBot('hard');
+      for (let t = 0; t < 1000 && a.alive && b.alive; t++) {
+        step(s, { a: botInput(s, 'a', ba), b: botInput(s, 'b', bb) });
+        if (a.scd === SKILL_CD[equip]) casts++;
+      }
+    }
+    counts[equip] = casts;
+  }
+  console.log('bot casts in 8 games each (Hard vs Hard):', JSON.stringify(counts));
+  ok(SKILLS.every((k) => counts[k] > 0), 'a Hard bot casts every one of the five skills in real fights');
+}
+
+// ---- crosshair aim (Session 17): every barrel shoots at the cursor point ----
+// Distance from the point P to the straight line a bullet flies on (0 = it passes right through P).
+const missBy = (b, px, py) => Math.abs((px - b.x) * b.vy - (py - b.y) * b.vx) / Math.hypot(b.vx, b.vy);
+{
+  // head + 2 gun blocks at 2.4 and 3.2 units behind it, the cursor 8 units to the SIDE of the head: the worst case for parallel barrels
+  const mk = () => { const r = setup(['plate', 'core', 'gun', 'gun']); return r; };
+  const tickIn = (s, inp, n) => { for (let i = 0; i < n; i++) step(s, { a: inp }); };
+  let { s, d } = mk();
+  tickIn(s, { aim: Math.PI / 2, aimX: 200, aimY: 208 }, 9);                // the turret needs 7 ticks (0.35 s) to turn 90 degrees, wait for it
+  s.bullets.length = 0;
+  d.reload = 0;
+  tickIn(s, { fire: true }, 1);
+  const shots = s.bullets.filter((b) => b.kind === 'basic');
+  ok(shots.length === 3, 'head + 2 gun blocks = 3 bullets per volley');
+  ok(shots.every((b) => missBy(b, 200, 208) < 0.5), `with a point, all 3 barrels shoot through the crosshair (misses ${shots.map((b) => missBy(b, 200, 208).toFixed(2)).join(', ')} units, the fan is +-0.05 rad)`);
+  ok(d.pt && d.pt.x === 200 && d.pt.y === 208, 'the point is stored on the dragon');
+
+  ({ s, d } = mk());
+  tickIn(s, { aim: Math.PI / 2 }, 9);                                      // old input: angle only
+  s.bullets.length = 0;
+  d.reload = 0;
+  tickIn(s, { fire: true }, 1);
+  const old = s.bullets.filter((b) => b.kind === 'basic');
+  ok(d.pt === null && old.every((b, j) => near(Math.atan2(b.vy, b.vx), Math.PI / 2 + spread(j, 3), 1e-6)), 'an input with only `aim` has no point: the barrels fly parallel along the turret, fanned (the old behavior)');
+  ok(Math.max(...old.map((b) => missBy(b, 200, 208))) > 2.5, 'which is why the rear barrels missed the crosshair by 2.4 and 3.2 units');
+
+  ({ s, d } = mk());
+  tickIn(s, { aim: Math.PI / 2, aimX: 200, aimY: 208 }, 1);                // one tick: the turret has turned only 0.25 rad of the 1.57
+  const head = d.body[0], gun = d.body[4];
+  ok(d.aim > 0.2 && d.aim < 0.3 && near(d.aimWant, Math.PI / 2, 1e-6), 'a flick: the turret lags (0.25 rad per tick), the wanted angle is already there');
+  ok(near(barrelAngle(d, head, 0, 1), d.aim, 0.05), 'the head barrel follows the turret while it lags (to within the one tick the head moved since the angle was set)');
+  ok(near(barrelAngle(d, gun, 0, 1) - Math.atan2(208 - gun.y, 200 - gun.x), d.aim - d.aimWant, 1e-9) && d.aim - d.aimWant < -1, 'a gun block lags by the same amount (toward the point, minus the turret error)');
+  tickIn(s, {}, 8);
+  ok(near(barrelAngle(d, gun, 0, 1), Math.atan2(208 - gun.y, 200 - gun.x), 1e-9), 'settled: it points exactly at the crosshair');
+
+  ({ s, d } = mk());
+  tickIn(s, { aim: Math.PI / 2, aimX: 200, aimY: 208 }, 10);
+  const before = d.aimWant;
+  tickIn(s, {}, 10);                                                       // no new input, the head flew 3 units on
+  ok(d.body[0].x > 202 && near(d.aimWant, Math.atan2(208 - d.body[0].y, 200 - d.body[0].x), 0.05) && d.aimWant > before + 0.1, 'the wanted angle follows the point while the head moves (it used to stay frozen)');
+
+  ({ s, d } = mk());
+  tickIn(s, { aim: 0.3, aimX: d.body[4].x + 0.5, aimY: d.body[4].y }, 3);   // the point is half a unit from the rear gun block
+  ok(near(barrelAngle(d, d.body[4], 0, 1), d.aim, 1e-9), 'a point closer than 1 unit to a barrel: the barrel just follows the turret');
+  tickIn(s, { aimX: NaN, aimY: 5, aim: 1 }, 1);
+  ok(d.pt === null, 'a non-finite point is ignored, the angle-only fallback applies');
+}
+{
+  // bots send a point too (their aim error stays, the barrels converge on the target)
+  const s = createState(400, 400, []);
+  const a = addDragon(s, 'a', 'a', '#f00'), b = addDragon(s, 'b', 'b', '#0f0');
+  a.body.forEach((g, i) => { g.x = g.px = 200 - 0.8 * i; g.y = g.py = 200; });
+  b.body.forEach((g, i) => { g.x = g.px = 210 - 0.8 * i; g.y = g.py = 200; });
+  const bot = newBot('hard'), out = botInput(s, 'a', bot);
+  ok(Number.isFinite(out.aimX) && Number.isFinite(out.aimY) && Math.hypot(out.aimX - 200, out.aimY - 200) < 14, 'a bot with a foe in sight sends a crosshair point at the target distance');
+  step(s, { a: out });
+  ok(a.pt && Math.abs(a.pt.x - out.aimX) < 1e-9, 'and the sim stores it');
+}
+
+// ---- kills and standing (Session 17) ----
+// A killer `a` and a victim `b` (one head at 210, 200 with `hp`), in the middle of a big empty map.
+function duelState(hp = 5) {
+  const { s, d: a } = setup(['plate', 'core'], 'a');          // a core, so skills work
+  const b = addDragon(s, 'b', 'Bee', '#0f0');
+  b.body = [{ x: 210, y: 200, px: 210, py: 200, hp, max: 150, type: 'head' }];
+  b.angle = b.target = 0;
+  a.name = 'Ann';
+  return { s, a, b };
+}
+const killEv = (s) => s.events.find((e) => e.t === 'kill');
+{
+  let { s, a, b } = duelState();
+  shootAt(s, 'a', b.body[0], 'basic', 10);
+  const e = killEv(s);
+  ok(!b.alive && e && e.k === 'Ann' && e.kid === 'a' && e.v === 'Bee' && e.vid === 'b' && e.kc === '#f00' && e.vc === '#0f0', 'a shot that kills raises a `kill` event with both names, ids and colors');
+  ok(s.score.a.kills === 1 && s.score.a.deaths === 0 && s.score.b.deaths === 1 && !s.score.b.kills, 'score: +1 kill for the shooter, +1 death for the victim');
+  ok(s.events.filter((x) => x.t === 'death').length === 1, 'the old `death` event still fires once');
+
+  const again = addDragon(s, 'b', 'Bee', '#0f0');
+  ok(s.score.b.deaths === 1 && again.by === null && again.byAge === 0, 'a respawn (same id) keeps the score and starts with no killer');
+
+  ({ s, a, b } = duelState(0));
+  step(s);
+  ok(killEv(s) && killEv(s).k === undefined && killEv(s).v === 'Bee' && !s.score.a, 'a death with nobody to blame (wall, border) is a plain death: no killer, nobody scores a kill');
+
+  for (const [age, credited] of [[KILL_CREDIT, true], [KILL_CREDIT + 1, false]]) {
+    ({ s, a, b } = duelState(0));
+    b.by = 'a';
+    b.byAge = age;
+    step(s);
+    ok(!!killEv(s).k === credited && (s.score.a?.kills ?? 0) === (credited ? 1 : 0), `damage ${age} ticks ago ${credited ? 'still' : 'no longer'} counts for the kill (window ${KILL_CREDIT} ticks = 5 s)`);
+  }
+
+  ({ s, a, b } = duelState(10));
+  s.mines.push({ x: 210, y: 200, owner: 'a', color: '#f00', dmg: 30, ttl: 50 });
+  step(s);
+  ok(!b.alive && killEv(s).k === 'Ann', 'a mine kill goes to the mine owner');
+
+  ({ s, a, b } = duelState(0.1));
+  b.burn = 20;
+  b.burnBy = 'a';
+  step(s);                                                                // the burn tick takes the last HP...
+  ok(b.alive || !killEv(s), 'burn: the head is still on its last tick');
+  step(s);                                                                // ...and the death is decided next tick
+  ok(!b.alive && killEv(s)?.k === 'Ann', 'a burn kill goes to whoever set it on fire');
+
+  ({ s, a, b } = duelState(0.1));
+  a.body[0].x = a.body[0].px = 210.4;                                    // the two heads overlap
+  step(s);
+  ok(!b.alive && killEv(s)?.k === 'Ann' && a.alive, 'a bump kill goes to the dragon you were grinding against');
+
+  ({ s, a, b } = duelState(5));
+  a.equip = 'breath';
+  a.aim = a.aimWant = 0;
+  b.body[0].x = b.body[0].px = 203;
+  for (let i = 0; i < 16 && b.alive; i++) step(s, { a: { skill: true } });
+  ok(!b.alive && s.score.a?.kills === 1, 'a Fire Breath kill goes to the dragon that breathed');
+
+  ({ s, a, b } = duelState(5));
+  s.bullets.push({ x: 209.7, px: 209.1, y: 200, py: 200, vx: 0.6, vy: 0, r: 0.2, owner: 'a', kind: 'missile', ttl: 50, life: 50, dmg: 10 });
+  step(s);
+  ok(!b.alive && s.score.a.kills === 1, 'a missile kill goes to its owner');
+
+  ({ s, a, b } = duelState(5));
+  b.body[0].hp = 0;
+  a.body[0].hp = 0;
+  b.by = 'a'; a.by = 'b'; b.byAge = a.byAge = 0;
+  step(s);
+  ok(s.score.a.kills === 1 && s.score.b.kills === 1 && s.score.a.deaths === 1 && s.score.b.deaths === 1, 'both heads at 0 in the same tick: each gets the kill of the other, and one death');
+}
+{
+  // a bot game: kills are counted for bots too, and the score table has an entry per id that has fought
+  const s = createState(60, 45, []);
+  const a = addDragon(s, 'bot0', 'Cog', '#4da3ff'), b = addDragon(s, 'bot1', 'Rivet', '#7be26b');
+  a.bot = b.bot = 'hard';
+  const ba = newBot('hard'), bb = newBot('hard');
+  const kills = [];
+  for (let t = 0; t < 2400 && a.alive && b.alive; t++) {
+    step(s, { bot0: botInput(s, 'bot0', ba), bot1: botInput(s, 'bot1', bb) });
+    kills.push(...s.events.filter((e) => e.t === 'kill'));
+  }
+  const total = (s.score.bot0?.kills ?? 0) + (s.score.bot1?.kills ?? 0);
+  ok(kills.length === (a.alive && b.alive ? 0 : 1) && (kills.length === 0 || (kills[0].k && total === 1)), `a Hard duel ends with ${kills.length} kill event(s) and the kill is credited (${total})`);
 }
 
 // ---- bots still beat each other in order Hard > Medium > Easy ----

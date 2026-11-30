@@ -26,22 +26,38 @@ Done when: where you mount a gun or shield on the body matters, and cutting a sp
 - [x] Skills need a core: `useSkill` gates on `powered(d)`. User answer: a dragon with no core stays without skills until it grows one (no 5 s rebuild any more, the next orb becomes the core, see Pass A)
 - [x] Wing Boost: 1.5 s (`BOOST_TICKS` 30) of double speed (`BOOST_MULT`), a dash and a way out of a wall (it ignores the grind slow), 10 s cooldown (`BOOST_CD` 200 ticks, counted from the cast). Losing the core ends a running boost. Effect: pixelfx jetpack jets on the tail while it lasts
 - [ ] User playtest: boost length/speed, cooldown feel, jets look, grind-slow bypass as a wall escape
-- [ ] Repair nanites: heals the head over ~4 s (long cooldown, no other healing exists, grind damage is permanent)
-- [ ] Fire Breath: 2 s cone, range 4, 12 dmg/s, applies Burn (9 s cooldown)
-- [ ] EMP pulse: short radius, disables enemy shields and skills for ~2 s (counter to the shield build)
-- [ ] Tail mines: drops a mine behind the dragon that damages the first enemy head or block that touches it
-- [ ] Status effects: Burn (3 dmg/s for 3 s, refreshes), EMP (disabled flag)
-- [ ] Bots: simple rules per level (boost to escape a wall or a fight, repair at low HP, EMP when a shielded target is near, breath at close range, mines when chased). Bots do NOT use Wing Boost yet
-- [ ] Effects and icons for each skill (own SVGs, CC0): Wing Boost has its icon (`icons/boost.svg`) and the pixelfx jets; the others do not exist yet
-- [ ] Docs + tests, as in Pass A (Wing Boost is documented and tested, `node tools/test-modules.mjs`)
-Settled: the dragon equips ONE skill (GAME_DESIGN said max 2). How a dragon gets a different skill (cards, Phase 7) is not built, everyone has Wing Boost now.
+- [x] Repair nanites (Session 16): heals the head 60 HP over 4 s (`REPAIR_HP`, `REPAIR_TICKS`), 20 s cooldown (the longest), head only, an EMP stops it
+- [x] Fire Breath (Session 16): 2 s cone along the turret, range 4, half-angle 0.45 rad, 12 dmg/s to the FIRST block of each dragon in the cone (body is armor, walls block it), applies Burn, 9 s cooldown
+- [x] EMP pulse (Session 16): radius 5 from your head, any enemy block inside counts; `d.emp` 40 ticks: its head shield soaks and refills nothing (the pool is kept), it casts no skill, a running skill stops. 14 s cooldown
+- [x] Tail mines (Session 16): a mine on the tail block, 30 damage to the first enemy block that touches it (shield soaks a head hit), owner immune, max 3 per dragon (oldest goes), 30 s life, 8 s cooldown. `state.mines`
+- [x] Status effects (Session 16): Burn `d.burn` (3 dmg/s on the head for 3 s, refreshes, never stacks), EMP `d.emp` (a tick counter used as the disabled flag)
+- [x] Bots (Session 16): each bot carries ONE random skill of its level (Easy: boost, repair; Medium: + breath, mines; Hard: + emp) and presses E by one rule per skill (`wantsSkill` in `bot.js`). Wing Boost is used now too (the old note said it was not)
+- [ ] User playtest: the four new skills, the bot skill rules, the Settings skill picker
+- [x] Effects and icons for each skill (Session 16): own SVGs `repair`, `breath`, `emp`, `mines`; effects are code-made particles in `effects.js` (flame, EMP rings, repair ring + sparks, mine, burning and EMP auras), mines are drawn in `render.js`. pixelfx versions stay parked
+- [x] Docs + tests (Session 16): `node tools/test-modules.mjs`, 176 checks
+Settled: the dragon equips ONE skill (GAME_DESIGN said max 2). Until the cards of Phase 7 exist the player picks it in Settings (`skill`, applies at spawn), bots get a random one of their level.
 Done when: all five skills work in a match, show cooldowns in the HUD, and bots use them.
+
+### Tail guns (user request, Session 16, awaiting playtest)
+- [x] More guns on the body: gun blocks now go up to 8 (was 4). The first 4 (nearest the head) are the manual barrels as before (5 with the head); gun blocks 5 to 8 are AUTOMATIC tail guns
+- [x] Tail guns: no trigger, no aim, no core. Each turns toward the nearest enemy block within 10 units with no wall between and, all together every 12 ticks, shoots a small shot: 1 damage (manual 4), range 10 (manual 15). `WEAPONS.auto`, `autoFire`, `autosOf`, `statsOf().autos`. Drawn as a smaller barrel that turns by itself (`seg.ta`)
+- [ ] User playtest: is "the gun blocks past the 4th" what you meant by "gun in the lower / tail"? Damage 1, rate 0.6 s, range 10, cap 4 tail guns
+
+### Aim, kills, standing (user request, Session 17, awaiting playtest)
+- [x] Crosshair aim: the input now carries the cursor's WORLD point (`aimX`, `aimY`, stored as `d.pt`) next to `aim`. Every barrel (head and gun blocks) shoots from its own block toward that point (`barrelAngle` in `sim.js`, also used by `render.js`), so the shots of a long body meet at the crosshair. Before, all barrels flew parallel along one angle from the head: a rear gun block missed the crosshair by its own distance from the head (measured: 2.4 and 3.2 units with the cursor to the side). The turret still turns at `AIM_TURN` and its lag still applies to every barrel; the wanted angle now follows the point while the head moves (it used to freeze between mouse moves). An input with only `aim` (no point) behaves as before. Bots send a point too (their aim error stays)
+- [ ] User playtest: does the crosshair now feel right? If a fast flick still feels late, that is the turret lag (`AIM_TURN` 5 rad/s), one constant. The fan (`SPREAD` 0.05 per neighbouring barrel) is centered on the crosshair, 5 barrels = +-0.1 rad = +-1 unit at 10 units
+- [x] Kill credit (`hurt(d, seg, amount, by)`): the last dragon that damaged you (shot, missile, flame, burn, mine, bump) gets the kill if you die within `KILL_CREDIT` 100 ticks (5 s) of that damage. A wall or border death with nobody to blame is a plain death. `s.score[id] = { kills, deaths }` survives a respawn, `kill` event `{ kid, k, kc, vid, v, vc }` (killer id / name / color, victim id / name / color)
+- [x] Kill banner (`#feed`, top center): "Cog killed Rivet" in the dragons' colors, "Rivet died" with no killer, a line you are part of has a gold frame, 5 s then it fades, at most 5 lines
+- [x] Standing (`#standing`, top right under Leave): every dragon ranked by kills, then fewer deaths, then more shards, as `kills / deaths`, you in bold, a dead one dimmed. Hidden while you play alone (Practice)
+- [x] Bots: they already existed (Easy 3, Medium 4, Hard 5, menu buttons). What was missing was their score, so they count in the standing and the banner now (the old "bot kill counter" item). NO new bot controls were built, see the question in AI_ACTIVITY Session 17
+- [ ] OPEN, waiting for your pick (nothing built): "I can easily hit the limit (max)". Measured and options in AI_ACTIVITY Session 17
+- [x] Tests: `node tools/test-modules.mjs`, 204 checks (aim point, lag, fallback, kill credit for every damage source, score, respawn)
 
 ### Collision pass (user request, Session 15, awaiting playtest)
 - [x] Dragon vs dragon: touching no longer kills. Any two touching blocks (head or body, either dragon) are pushed apart and both lose `BUMP_DPS` (15) HP per second (a block is hurt once per tick, the head's shield soaks first). A touching head grinds (60% speed, like on a wall). Head HP 0 is still a death, a body block at 0 HP cuts the tail as before (`bump` in `sim.js`, tests in `tools/test-modules.mjs`)
 - [x] pixelfx (https://github.com/patch-gg/pixelfx, MIT, 244 code-made pixel effects) used as sprite sheets, no runtime dependency: `impacts/hit-spark` on every bullet hit on a dragon, `impacts/parry` when two dragons touch (at most every 0.3 s), `scifi/jetpack` as the Wing Boost jets. Sheets in `public/assets/pixelfx/`, player in `effects.js`
 - [ ] User playtest: bump damage and push feel (`BUMP_DPS`, `TOUCH`), whether the grind is too sticky, effect size and amount
-- [ ] More pixelfx if wanted (parked, say which): `scifi/emp-blast` for the EMP skill, `status/burning` for Burn, `fire/fire-breath`, `explosions/*` for missiles
+- [x] More pixelfx if wanted (parked, say which): `scifi/emp-blast` for the EMP skill, `status/burning` for Burn, `fire/fire-breath`, `explosions/*` for missiles
 
 ### Phase 0: Plan (done)
 - [x] `.gitignore`, `README.md`, `AI_RULES.md`, all docs, sketch saved
@@ -95,7 +111,7 @@ Not done: tileset sprites for floor and walls. Kenney CC0 packs ARE reachable fr
 - [x] Ranges shortened: basic 24 -> 15, missile 36 -> 26 (seek 24 -> 18)
 - [x] Bots (`public/shared/bot.js`): Easy (3 bots), Medium (4), Hard (5). Menu buttons start a practice game with them. Dead bots respawn after 5 s
 - [ ] User playtest: grind damage and slowdown, range feel, bot difficulty (all numbers are constants in `sim.js` / `LEVELS` in `bot.js`)
-- [ ] Not built: losing a barrel when its block is cut, damage-taken screen feedback, bot kill counter
+- [ ] Not built: losing a barrel when its block is cut, damage-taken screen feedback (the bot kill counter came in Session 17)
 
 ### Art pass (user request, Session 12, assets built, NOT wired into the game, awaiting your look)
 - [x] 16 dragon skins, each a head + a body block (`sprites/skins/<id>_{head,body}.svg`): scale, plate, bone, ember, frost, toxic, circuit, obsidian, tiger, mech, royal, camo, leaf, wave, carbon, void. Pale on purpose, so `tint()` multiplies them by the player's color like the Kenney hull. Heads leave the eye zone clear: `render.js` still draws the two eyes

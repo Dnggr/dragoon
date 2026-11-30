@@ -1,6 +1,7 @@
 // Visual effects only. main.js feeds it the sim's per-tick `state.events`, render.js calls drawFx() every frame.
 // Particles live in world units and never touch the sim state. Sprites are Kenney CC0 (public/assets/sprites/fx); the
-// animated pixel effects (bullet hit, dragon clash, boost jets) are pixelfx sprite sheets, MIT (public/assets/pixelfx).
+// animated pixel effects (bullet hit, dragon clash, boost jets) are pixelfx sprite sheets, MIT (public/assets/pixelfx). The skill
+// effects (flame, EMP, repair, mine, burning) are particles made in code.
 import { scaleOf } from './shared/sim.js';
 const MAX = 700;                       // hard cap so a long firefight cannot pile up particles
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -61,8 +62,8 @@ const puff = (name, x, y, s0, s1, life, a, v = 0.6) =>
 const HANDLERS = {
   // a flash at the barrel tip and a few sparks thrown forward
   muzzle(e) {
-    add({ kind: 'img', img: 'flash', x: e.x, y: e.y, life: 0.08, s0: e.big ? 1.3 : 0.8, s1: e.big ? 1.8 : 1.1, a: 1, add: true, rot: e.a + Math.PI / 2, off: -0.35 });
-    spray(e.big ? 6 : 2, e.x, e.y, e.a, 0.35, 4, 9, 0.18, '#ffd27a', 'spark', 0.07);
+    add({ kind: 'img', img: 'flash', x: e.x, y: e.y, life: 0.08, s0: e.small ? 0.4 : e.big ? 1.3 : 0.8, s1: e.small ? 0.6 : e.big ? 1.8 : 1.1, a: 1, add: true, rot: e.a + Math.PI / 2, off: -0.35 });
+    spray(e.small ? 1 : e.big ? 6 : 2, e.x, e.y, e.a, 0.35, 4, 9, 0.18, '#ffd27a', 'spark', 0.07);
   },
   // a bullet hit a wall: flash, sparks thrown back, dust, and a mark that stays for a few seconds
   wall(e) {
@@ -134,6 +135,29 @@ const HANDLERS = {
     add({ kind: 'ring', x: e.x, y: e.y, life: 0.35, s0: 0.5, s1: 3, a: 0.9, color: e.c, add: true });
     add({ kind: 'img', img: 'burst', x: e.x, y: e.y, life: 0.2, s0: 0.6, s1: 2, a: 1, add: true });
   },
+  // Fire Breath (one event per tick of flame): fire clouds and embers thrown along the cone
+  flame(e) {
+    for (let i = 0; i < 3; i++) {
+      const a = e.a + rand(-0.4, 0.4), v = rand(4, 8);
+      add({ kind: 'img', img: 'fire', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, s0: 0.4, s1: 1.4, a: 0.8, add: true, rot: rand(0, 6.3), vr: rand(-3, 3) });
+    }
+    spray(3, e.x, e.y, e.a, 0.45, 4, 9, 0.35, '#ffb35e', 'spark', 0.08);
+  },
+  // EMP pulse: two cyan shock rings out to the pulse radius and a spray of sparks
+  emp(e) {
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.45, s0: 0.5, s1: e.r, a: 0.9, color: '#6fd8ff', add: true });
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.3, s0: 0.3, s1: e.r * 0.6, a: 0.7, color: '#d6f6ff', add: true });
+    spray(14, e.x, e.y, 0, Math.PI, 3, 9, 0.4, '#9fe8ff', 'spark', 0.08);
+  },
+  // Repair nanites started: a green ring (the green sparks around the head are drawn every frame while it heals, see auras)
+  repair(e) {
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.5, s0: 0.5, s1: 2.4, a: 0.9, color: '#7dffb2', add: true });
+  },
+  // a mine was laid on the tail
+  mine(e) {
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.3, s0: 0.2, s1: 1.1, a: 0.8, color: e.c, add: true });
+    spray(4, e.x, e.y, 0, Math.PI, 1, 3, 0.25, e.c, 'spark', 0.06);
+  },
   // the chain was cut: a burst and debris in the dragon's color where it broke
   cut(e) {
     const k = e.k || 1;
@@ -154,6 +178,18 @@ function trails(state, alpha, dt) {
     const x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha;
     if (Math.random() < dt * 60) puff('fire', x, y, 0.35, 0.1, 0.2, 0.9, 0.2);
     if (Math.random() < dt * 30) puff('smoke', x, y, 0.3, 0.9, 0.6, 0.35, 0.3);
+  }
+}
+
+// Statuses and the repair, shown while they last (rebuilt every frame from the dragons): burning = fire clouds rising off a block,
+// EMP = cyan sparks around the head, repairing = green sparks rising from the head.
+function auras(state, alpha, dt) {
+  for (const d of Object.values(state.dragons)) {
+    if (!d.alive || !d.body.length) continue;
+    const at = (b) => ({ x: b.px + (b.x - b.px) * alpha, y: b.py + (b.y - b.py) * alpha }), h = at(d.body[0]);
+    if (d.burn > 0 && Math.random() < dt * 25) { const b = at(d.body[Math.floor(Math.random() * d.body.length)]); puff('fire', b.x, b.y, 0.4, 0.9, 0.35, 0.8, 0.4); }
+    if (d.emp > 0 && Math.random() < dt * 30) spray(1, h.x + rand(-0.5, 0.5), h.y + rand(-0.5, 0.5), 0, Math.PI, 1, 3, 0.25, '#9fe8ff', 'spark', 0.07);
+    if (d.heal > 0 && Math.random() < dt * 25) add({ kind: 'spark', x: h.x + rand(-0.5, 0.5), y: h.y + rand(-0.3, 0.3), vx: 0, vy: -rand(1.5, 3), life: 0.5, s0: 0.1, s1: 0.04, color: '#7dffb2', add: true, rot: -Math.PI / 2 });
   }
 }
 
@@ -185,6 +221,7 @@ export function updateFx(state, alpha, now) {
   clashT -= dt;
   makeJets(state, alpha);
   trails(state, alpha, dt);
+  auras(state, alpha, dt);
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     p.t += dt;

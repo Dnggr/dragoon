@@ -1,0 +1,5 @@
+<!-- Dragoon Fire Breath icon, made for this project (CC0). White flame with a dark outline and an orange core. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff" stroke="#14171f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M33 4c3 10 15 16 15 31 0 11-7 21-17 21S14 47 14 38c0-7 4-11 8-15 0 5 3 8 6 9-2-10 0-20 5-28z"/>
+  <path d="M32 56c-5 0-8-4-8-9 0-6 5-8 8-13 3 5 8 7 8 13 0 5-3 9-8 9z" fill="#ff9a3c" stroke-width="3"/>
+</svg>

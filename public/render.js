@@ -3,7 +3,7 @@
 // under dragons and orbs, two layers of drifting embers that move faster than the floor, and a vignette.
 // Dragon blocks, barrels, bullets and missiles are sprites (public/assets/sprites): the Kenney hull and bullets plus our own
 // bundle. Each dragon carries a cosmetic `look` (skin, gun, bullet, missile ids, see looks.js) that picks its images.
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, WEAPONS, scaleOf, bulkOf, barrelsOf, spread } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
@@ -382,6 +382,24 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   }
   ctx.shadowBlur = 0;
 
+  for (const m of state.mines) {                        // tail mines: a dark spiked disc with a blinking light in the owner's color
+    const cx = sx(m.x), cy = sy(m.y), r = MINE_R * size;
+    if (cx < -size || cy < -size || cx > W + size || cy > H + size) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.arc(cx + size * 0.08, cy + size * 0.14, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#8a93a6';
+    ctx.lineWidth = Math.max(1.5, size * 0.06);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(i * Math.PI / 4) * r * 1.5, cy + Math.sin(i * Math.PI / 4) * r * 1.5); }
+    ctx.stroke();
+    ctx.fillStyle = '#20242f';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(now / 160 + m.x * 5));
+    ctx.fillStyle = m.color;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
   ctx.lineWidth = 2;
   for (const d of Object.values(state.dragons)) {       // drop shadows first, so the dragon hovers
     const k = scaleOf(d);
@@ -415,12 +433,12 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     const kick = Math.max(0, d.reload - (VOLLEY_TICKS - 3)) / 3;   // recoil for about 3 ticks after a volley
     const gunImg = img(fileOf('gun', look.gun)) || img('cannon.svg');
     const barrels = barrelsOf(d);
-    barrels.forEach((seg, j) => {                       // a barrel on the head and on every gun block, pointing along the turret fanned by `spread`, over the eyes
+    barrels.forEach((seg, j) => {                       // a barrel on the head and on every gun block, pointing where it shoots (barrelAngle: at the crosshair point, fanned by `spread`), over the eyes
       const p = pos(seg), len = GUN_LEN * k * size;
       const w = gunImg ? (len * gunImg.width) / gunImg.height : len * 0.4;
       ctx.save();
       ctx.translate(sx(p.x), sy(p.y));
-      ctx.rotate(d.aim + spread(j, barrels.length) + Math.PI / 2);
+      ctx.rotate(barrelAngle(d, seg, j, barrels.length) + Math.PI / 2);
       ctx.translate(0, kick * 0.14 * size * k);
       if (gunImg) ctx.drawImage(gunImg, -w / 2, -len, w, len);
       else { ctx.fillStyle = '#c8b88c'; ctx.fillRect(-w / 2, -len, w, len); }
@@ -431,7 +449,21 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
       ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), size * 0.17 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     });
 
-    if (d.shield > 0) {                                 // shield: a pulsing ring, thicker with more shield HP
+    autosOf(d).forEach((seg) => {                       // tail guns: a smaller barrel that turns toward its own target (seg.ta)
+      const p = pos(seg), len = GUN_LEN * 0.6 * k * size, w = gunImg ? (len * gunImg.width) / gunImg.height : len * 0.4;
+      ctx.save();
+      ctx.translate(sx(p.x), sy(p.y));
+      ctx.rotate((seg.ta ?? d.angle + Math.PI) + Math.PI / 2);
+      if (gunImg) ctx.drawImage(gunImg, -w / 2, -len, w, len);
+      else { ctx.fillStyle = '#c8b88c'; ctx.fillRect(-w / 2, -len, w, len); }
+      ctx.restore();
+      ctx.fillStyle = '#2a2d36';
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = Math.max(1.5, size * 0.05);
+      ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), size * 0.1 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    if (d.shield > 0 && !d.emp) {                       // shield: a pulsing ring, thicker with more shield HP (gone while an EMP is on it)
       ctx.strokeStyle = '#6fd8ff';
       ctx.shadowBlur = glow ? size * 0.6 : 0;
       ctx.shadowColor = '#6fd8ff';
@@ -486,8 +518,9 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     const shot = tint(fileOf('bullet', look.bullet), color);
     ctx.shadowBlur = glow ? size * 0.6 : 0;
     ctx.shadowColor = color;
-    if (shot) sprite(ctx, shot, x, y, 0.3 * size, 0.8 * size, ang);
-    else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, BULLET_R * size, 0, Math.PI * 2); ctx.fill(); }
+    const bk = b.kind === 'auto' ? 0.6 : 1;               // tail gun shots are smaller
+    if (shot) sprite(ctx, shot, x, y, 0.3 * size * bk, 0.8 * size * bk, ang);
+    else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, BULLET_R * size * bk, 0, Math.PI * 2); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;

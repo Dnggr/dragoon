@@ -23,17 +23,31 @@ export const SEG_R = 0.4;
 export const GUN_LEN = 0.85;          // drawn barrel length from the block center (render.js); bullets spawn at its tip
 export const BULLET_R = 0.15;
 export const MAX_GUNS = 5;
+// Tail guns: the gun blocks past the 4th (barrelsOf stops at the head + 4 gun blocks) are automatic. They need no trigger and no
+// aim: each one shoots the nearest enemy block in range by itself, for a fraction of the damage (WEAPONS.auto), one volley
+// every AUTO_TICKS, all together. They are the rearmost gun blocks, so a cut that takes the tail takes them first.
+export const MAX_AUTO = 4;
+export const AUTO_TICKS = 12;     // 0.6 s between volleys
 // Shooting depth: the turret (d.aim) turns toward the cursor (d.aimWant) at a limited speed, and every extra barrel fans
 // out a little more, so 5 barrels are a close-range shotgun and one barrel stays a rifle. Numbers PROPOSED.
 export const AIM_TURN = 5;               // rad/s the turret can turn (a 180 degree flick takes about 0.6 s)
 export const SPREAD = 0.05;              // rad between two neighbouring barrels (5 barrels = a 0.2 rad fan)
 export const spread = (j, n) => (j - (n - 1) / 2) * SPREAD;   // angle offset of barrel j of n, symmetric around the aim
+// Crosshair aim (Session 17): the input can carry the cursor's WORLD point (aimX, aimY). Every barrel then turns toward that point
+// from its own block, so the shots of a long body meet at the crosshair instead of flying parallel past it. The turret lag still
+// counts: while d.aim is behind the wanted angle every barrel is behind by the same amount. Closer than AIM_MIN a barrel just
+// follows the turret (the direction to a point on top of the barrel is meaningless).
+const AIM_MIN = 1;
+// Kills: the last dragon that damaged you (a shot, a missile, flame, burn, a mine, a bump) gets the kill if you die within KILL_CREDIT
+// ticks of that damage. Wall grinding alone credits nobody (a plain "died").
+export const KILL_CREDIT = 100;     // 5 s
 // Every projectile type has its own speed (units/s), range (units) and damage (times damageMult(d)). Shots hurt any
 // other dragon (shield first, then the block they touch). Walls are 3+ units thick, so a per-tick wall check cannot skip one.
 // Ranges are short on purpose (a bit under half the starting screen for basic shots) so guns cannot snipe across the map.
 export const WEAPONS = {
   basic:   { speed: 12, range: 15, dmg: 4,  r: BULLET_R },
   missile: { speed: 9,  range: 26, dmg: 10, r: 0.2, turn: 0.1, seek: 18 },   // turn = rad/tick, seek = homing radius
+  auto:    { speed: 12, range: 10, dmg: 1,  r: 0.12 },                        // tail guns: a quarter of the damage, a shorter range
 };
 const ttlOf = (w) => Math.ceil(w.range / (w.speed * DT));
 export const MAX_MISSILES = 3;        // missiles per cast (the starter missile counts, each Missile orb adds one)
@@ -55,6 +69,32 @@ export const MAX_RAPID = 5;                  // +50%
 export const BOOST_TICKS = 30;   // 1.5 s
 export const BOOST_CD = 200;     // ticks: 10 s between casts
 export const BOOST_MULT = 2;
+// The other skills (GAME_DESIGN, numbers PROPOSED). A dragon equips ONE (`d.equip`, picked in Settings until the cards of Phase 7
+// exist). All need a core, all start their cooldown at the cast, and an EMP stops a running one.
+export const SKILLS = ['boost', 'repair', 'breath', 'emp', 'mines'];
+export const SKILL_CD = { boost: BOOST_CD, repair: 400, breath: 180, emp: 280, mines: 160 };   // ticks: 10 s, 20 s, 9 s, 14 s, 8 s
+// Repair nanites: REPAIR_HP of head HP, spread over REPAIR_TICKS (4 s). Nothing else heals, and grinding damage is permanent otherwise.
+export const REPAIR_HP = 60;
+export const REPAIR_TICKS = 80;
+// Fire Breath: a cone along the turret (d.aim), BREATH_RANGE units long, BREATH_TICKS (2 s) long. It hurts the FIRST block of every
+// other dragon inside the cone (BREATH_DPS per second, times damageMult, like a bullet: the body is armor) and sets it on fire.
+export const BREATH_TICKS = 40;
+export const BREATH_RANGE = 4;
+export const BREATH_HALF = 0.45;      // rad: half the width of the cone
+export const BREATH_DPS = 12;
+// Burn: the head loses BURN_DPS for BURN_TICKS after every flame hit. It refreshes, it never stacks, and the head shield soaks it.
+export const BURN_DPS = 3;
+export const BURN_TICKS = 60;         // 3 s
+// EMP pulse: every other dragon with a block within EMP_RADIUS of your head gets d.emp = EMP_TICKS (about 2 s): its head shield soaks
+// and refills nothing, it can cast no skill and a running skill stops. The shield HP it had is back when the EMP ends.
+export const EMP_RADIUS = 5;
+export const EMP_TICKS = 40;
+// Tail mines: a mine drops on the tail block. The first enemy block that comes within MINE_R of it (plus its own radius) takes MINE_DMG
+// (times damageMult) and the mine is gone. The owner is immune. At most MAX_MINES per dragon (the oldest goes first), MINE_TTL ticks of life.
+export const MINE_DMG = 30;
+export const MINE_R = 0.4;
+export const MINE_TTL = 600;          // 30 s
+export const MAX_MINES = 3;
 // Dragons are solid to each other. Any two blocks that touch (head or body, either dragon) are pushed apart and each loses
 // BUMP_DPS HP per second (a block is hurt once per tick however many blocks touch it; the head's shield soaks it first). Touching
 // no longer kills: only head HP 0 does, so a cut (a body block at 0 HP) is how a long grind ends a tail.
@@ -87,7 +127,7 @@ const SAFE_SPAWN = 6;           // spawn at least this far from other dragons
 // +1 per cast), 'shield' (+40 shield cap).
 // The head carries the base kit for free: 1 barrel and 1 missile per cast, so a cut can never leave a dragon unarmed.
 const TYPES = ['gun', 'rapid', 'shield', 'missile'];
-const MOD_CAP = { gun: MAX_GUNS - 1, rapid: MAX_RAPID, missile: MAX_MISSILES - 1, shield: MAX_SHIELD / SHIELD_STEP };   // blocks per type
+const MOD_CAP = { gun: MAX_GUNS - 1 + MAX_AUTO, rapid: MAX_RAPID, missile: MAX_MISSILES - 1, shield: MAX_SHIELD / SHIELD_STEP };   // blocks per type
 const PLATE_ORB = 0.5;                // chance that a plate (or the head) drops a random orb when it scatters
 const baseHp = (type) => (type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : type === 'core' ? CORE_HP : SEG_HP);
 
@@ -114,7 +154,8 @@ export function statsOf(d) {
   const n = { gun: 0, rapid: 0, missile: 0, shield: 0 };
   for (const b of d.body) if (b.type in n) n[b.type]++;
   return {
-    guns: Math.min(MAX_GUNS, 1 + n.gun),                 // + the head's own barrel
+    guns: Math.min(MAX_GUNS, 1 + n.gun),                 // + the head's own barrel (manual barrels)
+    autos: Math.min(MAX_AUTO, Math.max(0, n.gun - (MAX_GUNS - 1))),   // gun blocks past the 4th are automatic tail guns
     rapid: Math.min(MAX_RAPID, n.rapid),
     missiles: Math.min(MAX_MISSILES, 1 + n.missile),     // + the head's own launcher
     shieldMax: Math.min(MAX_SHIELD, n.shield * SHIELD_STEP),
@@ -122,6 +163,15 @@ export function statsOf(d) {
 }
 // The blocks that carry a barrel: the head and every gun block (at most MAX_GUNS).
 export const barrelsOf = (d) => d.body.filter((b, i) => i === 0 || b.type === 'gun').slice(0, MAX_GUNS);
+// The automatic tail guns: the gun blocks after the first four (the rearmost ones).
+export const autosOf = (d) => d.body.filter((b) => b.type === 'gun').slice(MAX_GUNS - 1, MAX_GUNS - 1 + MAX_AUTO);
+// World angle barrel `seg` (number j of n, see barrelsOf) shoots along: toward the crosshair point, fanned by `spread`. Without a
+// point (an input that only sent `aim`) it is the turret angle, as before. Used by fire() and by render.js, so what you see is what flies.
+export function barrelAngle(d, seg, j, n) {
+  let a = d.aim;
+  if (d.pt && Math.hypot(d.pt.x - seg.x, d.pt.y - seg.y) > AIM_MIN) a = Math.atan2(d.pt.y - seg.y, d.pt.x - seg.x) - angleDiff(d.aim, d.aimWant);
+  return a + spread(j, n);
+}
 export const hasCore = (d) => d.body.some((b) => b.type === 'core');
 // Is there a core? The head-shield refill and the skill need one.
 export const powered = hasCore;
@@ -147,6 +197,13 @@ export function hitsWall(s, x, y, r) {
     dist(x, y, Math.min(Math.max(x, w.x), w.x + w.w), Math.min(Math.max(y, w.y), w.y + w.h + WALL_LIP)) < r);
 }
 
+// Is there no wall between two points? (checked every 0.5 units; used by the flame and the tail guns)
+function clear(s, ax, ay, bx, by) {
+  const n = Math.ceil(dist(ax, ay, bx, by) / 0.5);
+  for (let i = 1; i < n; i++) if (hitsWall(s, ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n, 0.05)) return false;
+  return true;
+}
+
 // Push a block out of walls and the border along the shortest way. Returns how far it moved.
 function pushOut(s, seg, r) {
   const ox = seg.x, oy = seg.y;
@@ -169,12 +226,13 @@ function pushOut(s, seg, r) {
 }
 
 export function createState(w = 80, h = 60, walls = []) {
-  return { tick: 0, w, h, walls, dragons: {}, pickups: [], bullets: [], events: [] };
+  return { tick: 0, w, h, walls, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, events: [] };   // score[id] = { kills, deaths }, kept when an id respawns
 }
 
 // body[0] is the head. px/py = position one tick ago, used by the renderer to interpolate.
 // look = { skin, gun, bullet, missile }: cosmetic ids for render.js only, step() never reads them.
-export function addDragon(s, id, name, color, look) {
+// equip = the one skill on E (one of SKILLS, anything else becomes Wing Boost).
+export function addDragon(s, id, name, color, look, equip) {
   const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3);
   for (let tries = 0; tries < 200; tries++) {
     const x = rand(mx, s.w - mx), y = rand(my, s.h - my);
@@ -190,7 +248,7 @@ export function addDragon(s, id, name, color, look) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < SAFE_SPAWN));
     if (crowded) continue;
-    s.dragons[id] = { name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: 'boost', use: false, scd: 0, boost: 0, frags: 0, level: 0, look, body };
+    s.dragons[id] = { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: SKILLS.includes(equip) ? equip : 'boost', use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
     return s.dragons[id];
   }
 }
@@ -209,10 +267,12 @@ export function spawnPickup(s, type) {
 // inputs: { [dragonId]: { angle, aim, fire } }
 //   angle = radians the dragon should turn toward (undefined = keep heading)
 //   aim   = world radians from the head toward the cursor (undefined = keep the last aim). The turret follows it at AIM_TURN
+//   aimX, aimY = the cursor's world point (optional). With it every barrel shoots at that point from its own block (barrelAngle) and the
+//           turret keeps turning toward it as the head moves. Without it (an input with only `aim`) the barrels fire parallel, as before
 //   fire  = true while the fire button is held (undefined = keep the last state)
 //   cast  = true while the missile button (right click) is held (undefined = keep the last state)
 //   skill = true while the skill key (E) is held: casts the equipped skill when it is ready and the core is up (undefined = keep)
-// s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, hit, grind, bump, boost, cut, death, pickup, level, scrape)
+// s.events is rebuilt every tick: things that just happened (muzzle, wall, fizzle, boom, hit, grind, bump, boost, repair, flame, emp, mine, cut, death, pickup, level, scrape)
 // for the effects layer. The sim never reads it.
 export function step(s, inputs = {}) {
   s.tick++;
@@ -223,6 +283,9 @@ export function step(s, inputs = {}) {
     const inp = inputs[id] || {};
     if (Number.isFinite(inp.angle)) d.target = inp.angle;   // ignores NaN, strings, undefined
     if (Number.isFinite(inp.aim)) d.aimWant = inp.aim;
+    if (Number.isFinite(inp.aimX) && Number.isFinite(inp.aimY)) d.pt = { x: inp.aimX, y: inp.aimY };
+    else if (Number.isFinite(inp.aim)) d.pt = null;          // an angle-only input drops the point
+    if (d.pt && dist(d.pt.x, d.pt.y, d.body[0].x, d.body[0].y) > 0.2) d.aimWant = Math.atan2(d.pt.y - d.body[0].y, d.pt.x - d.body[0].x);   // follows the point while the head moves
     turnAim(d);
     if (typeof inp.fire === 'boolean') d.fire = inp.fire;
     if (typeof inp.cast === 'boolean') d.cast = inp.cast;
@@ -231,6 +294,7 @@ export function step(s, inputs = {}) {
   });
   bump(s, alive);
   moveBullets(s);
+  tickMines(s);
   const dead = alive.filter(isDead);
   for (const d of dead) scatter(s, d);
   for (const [id, d] of Object.entries(s.dragons)) {
@@ -238,8 +302,10 @@ export function step(s, inputs = {}) {
     cutDead(s, d);
     collect(s, d);
     fire(s, id, d);
+    autoFire(s, id, d);
     launch(s, id, d);
-    useSkill(s, d);
+    useSkill(s, id, d);
+    status(d);
     regen(d);
   }
 }
@@ -303,17 +369,20 @@ export function hitDragon(s, b) {          // exported for tools/test-modules.mj
 
 // Apply a hit: damage, then the effect (a missile explodes, a bullet sparks).
 function strike(s, b, { o, seg, t }) {
-  const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = seg === o.body[0] && o.shield > 0;
-  hurt(o, seg, b.dmg);
+  const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = seg === o.body[0] && o.shield > 0 && !o.emp;
+  hurt(o, seg, b.dmg, b.owner);
   const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded };
   s.events.push(e);
 }
 
-// Damage one block. The shield only covers the head: it soaks head hits and grinding, body blocks take the full damage.
-// Any damage restarts the shield refill timer. A block at 0 HP is dealt with later in the same tick (cut or death).
-function hurt(d, seg, amount) {
+// Damage one block. The shield only covers the head: it soaks head hits and grinding, body blocks take the full damage. An EMP'd
+// dragon (d.emp) has no shield at all for a moment: the pool stays as it was and soaks nothing.
+// Any damage restarts the shield refill timer. `by` = id of the dragon that did it (nothing for a wall): it is remembered for
+// KILL_CREDIT ticks so a death can be credited. A block at 0 HP is dealt with later in the same tick (cut or death).
+function hurt(d, seg, amount, by) {
   d.sdelay = SHIELD_DELAY;
-  if (seg === d.body[0]) {
+  if (by) { d.by = by; d.byAge = 0; }
+  if (seg === d.body[0] && !d.emp) {
     const soak = Math.min(d.shield, amount);
     d.shield -= soak;
     amount -= soak;
@@ -322,23 +391,91 @@ function hurt(d, seg, amount) {
 }
 
 // After SHIELD_DELAY quiet ticks the shield refills toward its cap (the shield blocks that are left), but only while the
-// dragon has a core.
+// dragon has a core and no EMP on it.
 function regen(d) {
   if (d.sdelay > 0) { d.sdelay--; return; }
   const cap = statsOf(d).shieldMax;
-  if (powered(d) && d.shield < cap) d.shield = Math.min(cap, d.shield + SHIELD_REGEN * DT);
+  if (powered(d) && !d.emp && d.shield < cap) d.shield = Math.min(cap, d.shield + SHIELD_REGEN * DT);
 }
 
-// The equipped skill (E). Needs a core and a ready cooldown. Wing Boost: BOOST_TICKS of BOOST_MULT x speed (moveDragon reads
-// d.boost). Losing the core ends a running boost. d.scd = ticks until the next cast, counted from the cast.
-function useSkill(s, d) {
+// The equipped skill (E). Needs a core, no EMP on it and a ready cooldown (d.scd = ticks until the next cast, counted from the cast).
+// No core or an EMP stops a running skill. Wing Boost: BOOST_TICKS of BOOST_MULT x speed (moveDragon reads d.boost). Repair: d.heal
+// ticks of healing. Fire Breath: d.breath ticks of flame. EMP and Tail Mines are instant.
+function useSkill(s, id, d) {
   d.scd = Math.max(d.scd - 1, 0);
+  if (!powered(d) || d.emp > 0) { d.boost = d.breath = d.heal = 0; return; }
   if (d.boost > 0) d.boost--;
-  if (!powered(d)) { d.boost = 0; return; }
-  if (!d.use || d.scd > 0 || d.equip !== 'boost') return;
-  d.boost = BOOST_TICKS;
-  d.scd = BOOST_CD;
-  s.events.push({ t: 'boost', x: d.body[0].x, y: d.body[0].y, a: d.angle, c: d.color });
+  if (d.breath > 0) { d.breath--; flame(s, id, d); }
+  if (d.heal > 0) { d.heal--; d.body[0].hp = Math.min(d.body[0].max, d.body[0].hp + REPAIR_HP / REPAIR_TICKS); }
+  if (!d.use || d.scd > 0) return;
+  d.scd = SKILL_CD[d.equip];
+  const h = d.body[0];
+  if (d.equip === 'boost') { d.boost = BOOST_TICKS; s.events.push({ t: 'boost', x: h.x, y: h.y, a: d.angle, c: d.color }); }
+  else if (d.equip === 'repair') { d.heal = REPAIR_TICKS; s.events.push({ t: 'repair', x: h.x, y: h.y, c: d.color }); }
+  else if (d.equip === 'breath') d.breath = BREATH_TICKS;
+  else if (d.equip === 'emp') pulse(s, id, d);
+  else layMine(s, id, d);
+}
+
+// One tick of flame: the first block of every other dragon that sits inside the cone (BREATH_RANGE long, BREATH_HALF either side of
+// the turret, no wall in between) takes BREATH_DPS x DT, and that dragon burns.
+function flame(s, id, d) {
+  const h = d.body[0], dmg = BREATH_DPS * DT * damageMult(d);
+  for (const o of Object.values(s.dragons)) {
+    if (o === d || !o.alive) continue;
+    let best, bd = BREATH_RANGE;
+    for (const seg of o.body) {
+      const dd = dist(h.x, h.y, seg.x, seg.y);
+      if (dd < bd && Math.abs(angleDiff(d.aim, Math.atan2(seg.y - h.y, seg.x - h.x))) < BREATH_HALF && clear(s, h.x, h.y, seg.x, seg.y)) { bd = dd; best = seg; }
+    }
+    if (!best) continue;
+    hurt(o, best, dmg, id);
+    o.burn = BURN_TICKS;
+    o.burnBy = id;
+  }
+  s.events.push({ t: 'flame', x: h.x + Math.cos(d.aim) * 0.6, y: h.y + Math.sin(d.aim) * 0.6, a: d.aim, c: d.color });
+}
+
+// EMP pulse: every other dragon with a block within EMP_RADIUS of the head is disabled for EMP_TICKS, a running skill of it stops.
+function pulse(s, id, d) {
+  const h = d.body[0];
+  for (const [oid, o] of Object.entries(s.dragons)) {
+    if (!o.alive || oid === id || !o.body.some((b) => dist(h.x, h.y, b.x, b.y) < EMP_RADIUS)) continue;
+    o.emp = EMP_TICKS;
+    o.boost = o.breath = o.heal = 0;
+  }
+  s.events.push({ t: 'emp', x: h.x, y: h.y, r: EMP_RADIUS, c: d.color });
+}
+
+// Drop a mine on the tail block. Over MAX_MINES the dragon's oldest mine goes.
+function layMine(s, id, d) {
+  const tail = d.body.at(-1), own = s.mines.filter((m) => m.owner === id);
+  if (own.length >= MAX_MINES) s.mines.splice(s.mines.indexOf(own[0]), 1);
+  s.mines.push({ x: tail.x, y: tail.y, owner: id, color: d.color, dmg: MINE_DMG * damageMult(d), ttl: MINE_TTL });
+  s.events.push({ t: 'mine', x: tail.x, y: tail.y, c: d.color });
+}
+
+// Mines age, and the first block of another dragon that touches one sets it off: damage (the shield soaks a head hit) and a blast.
+function tickMines(s) {
+  s.mines = s.mines.filter((m) => {
+    if (--m.ttl <= 0) return false;
+    for (const [id, o] of Object.entries(s.dragons)) {
+      if (!o.alive || id === m.owner) continue;
+      const k = hitK(o), seg = o.body.find((b, i) => dist(b.x, b.y, m.x, m.y) < MINE_R + (i ? SEG_R : HEAD_R) * k);
+      if (!seg) continue;
+      hurt(o, seg, m.dmg, m.owner);
+      s.events.push({ t: 'boom', x: m.x, y: m.y, c: o.color });
+      return false;
+    }
+    return true;
+  });
+}
+
+// Status counters: Burn hurts the head every tick (the shield soaks it) and runs out; EMP just runs out (hurt, regen and useSkill read it).
+function status(d) {
+  d.byAge++;
+  if (d.burn > 0) { d.burn--; hurt(d, d.body[0], BURN_DPS * DT, d.burnBy); }
+  if (d.emp > 0) d.emp--;
 }
 
 // Keep the core mid-body: when the middle block is a plate, the core and that plate swap type and HP (nothing moves, and
@@ -386,11 +523,37 @@ function fire(s, id, d) {
   d.reload += VOLLEY_TICKS / (1 + RAPID_STEP * statsOf(d).rapid);
   const k = scaleOf(d), barrels = barrelsOf(d);
   barrels.forEach((seg, j) => {
-    const a = d.aim + spread(j, barrels.length);
+    const a = barrelAngle(d, seg, j, barrels.length);
     const x = seg.x + Math.cos(a) * GUN_LEN * k, y = seg.y + Math.sin(a) * GUN_LEN * k;
     shoot(s, id, d, 'basic', x, y, a);
     s.events.push({ t: 'muzzle', x, y, a, c: d.color });
   });
+}
+
+// Tail guns: every tick each one turns toward the nearest enemy block in range with no wall in between (g.ta, for the renderer) and,
+// when the shared cooldown d.acd is over, all that have a target fire one small shot. No trigger, no aim, no core needed.
+function autoFire(s, id, d) {
+  d.acd = Math.max(d.acd - 1, 0);
+  const k = scaleOf(d);
+  let fired = false;
+  for (const g of autosOf(d)) {
+    let best, bd = WEAPONS.auto.range;
+    for (const [oid, o] of Object.entries(s.dragons)) {
+      if (!o.alive || oid === id) continue;
+      for (const seg of o.body) {
+        const dd = dist(g.x, g.y, seg.x, seg.y);
+        if (dd < bd && clear(s, g.x, g.y, seg.x, seg.y)) { bd = dd; best = seg; }
+      }
+    }
+    if (!best) continue;
+    const a = g.ta = Math.atan2(best.y - g.y, best.x - g.x);
+    if (d.acd > 0) continue;
+    const x = g.x + Math.cos(a) * GUN_LEN * 0.6 * k, y = g.y + Math.sin(a) * GUN_LEN * 0.6 * k;
+    shoot(s, id, d, 'auto', x, y, a);
+    s.events.push({ t: 'muzzle', x, y, a, c: d.color, small: true });
+    fired = true;
+  }
+  if (fired) d.acd = AUTO_TICKS;
 }
 
 // Right click: a salvo of missiles from the head, spread a little, then a cooldown.
@@ -458,7 +621,7 @@ function bump(s, list) {
         const push = (need - d) / 2, nx = dx / d, ny = dy / d;
         shove(A, p, i, -nx * push, -ny * push);
         shove(B, q, j, nx * push, ny * push);
-        for (const [dr, seg] of [[A, p], [B, q]]) if (!hurt1.has(seg)) { hurt1.add(seg); hurt(dr, seg, BUMP_DPS * DT); }
+        for (const [dr, seg, other] of [[A, p, B], [B, q, A]]) if (!hurt1.has(seg)) { hurt1.add(seg); hurt(dr, seg, BUMP_DPS * DT, other.id); }
         if (!i) A.grind = true;
         if (!j) B.grind = true;
         if (!told) { told = true; s.events.push({ t: 'bump', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.atan2(dy, dx), c: A.color, c2: B.color }); }
@@ -483,8 +646,14 @@ function drop(s, d, blocks, bonus = 0) {
   }
 }
 
-// Death: the whole dragon scatters (plus half of the shards it ate).
+// Death: the whole dragon scatters (plus half of the shards it ate). The last dragon that hurt it within KILL_CREDIT ticks gets
+// the kill (s.score, and a `kill` event for the banner and the standing); none = it just died (a wall, a burn that outlived its owner...).
 function scatter(s, d) {
+  const by = d.by && d.byAge <= KILL_CREDIT && d.by !== d.id ? s.dragons[d.by] : null;
+  const sc = (id) => (s.score[id] ??= { kills: 0, deaths: 0 });
+  sc(d.id).deaths++;
+  if (by) sc(by.id).kills++;
+  s.events.push({ t: 'kill', kid: by?.id, k: by?.name, kc: by?.color, vid: d.id, v: d.name, vc: d.color });
   s.events.push({ t: 'death', x: d.body[0].x, y: d.body[0].y, c: d.color, k: scaleOf(d) });
   drop(s, d, d.body, Math.floor(d.frags / 2));
   d.alive = false;

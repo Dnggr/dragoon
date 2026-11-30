@@ -79,13 +79,16 @@ Every block has a type. The starter dragon is a head and 4 plates. Picking up an
 |---|---|---|---|---|
 | Head | 150 | base kit: 1 barrel, 1 missile per cast; holds the shield | 1 | skin head + eyes |
 | Plate | 70 | nothing, it is the armor (starter filler, what an orb becomes at its cap) | any | plain skin |
-| Gun | 50 | +1 barrel mounted on that block (5 barrels with the head) | 4 | barrel + red rim |
+| Gun | 50 | +1 barrel mounted on that block (5 barrels with the head). Gun blocks past the 4th are automatic TAIL GUNS (see below) | 8 (4 manual + 4 tail) | barrel + red rim |
 | Rapid | 50 | +10% fire rate (up to +50%) | 5 | yellow rim + icon |
 | Missile pod | 50 | +1 missile per cast (3 with the head) | 2 | orange rim + icon |
 | Shield | 50 | +40 shield cap (cap 120), a new block comes charged | 3 | blue rim + icon |
 | Core | 60 | power: the head-shield refill needs it (skills too in Pass B). Not an orb | 1 | green glow |
 One core per dragon, in the starter body (head, plate, core, plate, plate), kept in the middle of the body (it swaps place with a plate when the body grows or is cut, modules never move). A cut that takes it away leaves the dragon without a core: no shield refill and no skill (E) until it grows a new one. There is no timer: the next orb it eats becomes the core (in the middle of the body) instead of its own type. The core is the only block that is not an orb: a cut core drops shards and maybe a random orb like a plate. CONFIRMED (user answer, Session 15; before that a new core was built after 5 s).
 Loot: cut or dead module blocks drop the orb of their own type, plates and the head drop a random orb 50% of the time, plus the usual shards.
+
+### Tail guns (Session 16, PROPOSED, reading of "more guns on the body, the one in the lower / tail is automatic, much smaller damage")
+The 5th to 8th gun block (the rearmost, since orbs grow at the tail) are automatic. No trigger, no aim, no core: each one turns toward the nearest enemy block within 10 units that has no wall in between, and all of them shoot together every 12 ticks (0.6 s). A tail gun shot does 1 damage (a manual barrel 4) and flies 10 units (manual 15), so four tail guns are about 4 damage per 0.6 s against 50 per second for five manual barrels. They are cut off first by a cut at the tail and drop gun orbs. Rapid does not speed them up.
 
 ### Short = nimble (Session 14, PROPOSED)
 Below 10 blocks a dragon turns faster (up to +1.0 rad/s for a lone head) and its collision circles shrink (up to -20%), so a cut dragon is harder to hit and can get away. Fresh 5 block dragons get about half. Walls and drawing do not change.
@@ -115,16 +118,20 @@ Why change the guns: with free aiming, "bullet 1" and "bullet 2" as two separate
 Length cap per dragon: TBD in play (every orb adds a block, so scatter can make long dragons fast).
 
 ## Skills (E key, cooldown based, no ammo, keeps fights long)
-Right click is the Missile (built early). Skills go on E, a dragon equips ONE skill (CONFIRMED, Session 15: was "max 2"), everyone has Wing Boost until the cards of Phase 7 exist. A skill needs a core (no core = no skill until a new one is grown) and starts its cooldown when cast.
+Right click is the Missile (built early). Skills go on E, a dragon equips ONE skill (CONFIRMED, Session 15: was "max 2"), everyone has Wing Boost until the cards of Phase 7 exist. A skill needs a core (no core = no skill until a new one is grown) and starts its cooldown when cast. Until the cards of Phase 7 exist, the player picks the skill in Settings (it applies at spawn) and each bot gets a random one of its level.
 | Skill | Effect | Cooldown | First build |
 |---|---|---|---|
 | Homing Missile (starter) | Slow-turning homing missile, 10 damage each. Missile pickups add more per cast. | 6 s | yes |
-| Fire Breath | 2 s cone, range 4 units, 12 damage/s, applies Burn | 9 s | yes |
+| Fire Breath | 2 s cone along the turret, range 4 units, half-angle 0.45 rad, 12 damage/s (times damage mult) to the FIRST block of each other dragon in the cone, no wall in between, applies Burn. Built Session 16 | 9 s | yes |
 | Wing Boost | 1.5 s double speed (this is the only boost, no free boost key); ignores the wall slow, so it is a dash and a way out of a wall. BUILT (Session 15): `BOOST_TICKS` 30, `BOOST_MULT` 2, `BOOST_CD` 200. A cut that takes the core ends it | 10 s | yes |
+| Repair Nanites | Heals the head 60 HP over 4 s (head only, nothing else heals, grind damage is otherwise permanent). Built Session 16 | 20 s | yes |
+| EMP Pulse | Radius 5 from your head (any enemy block inside): enemy head shield soaks and refills nothing, no skill can be cast and a running skill stops, for about 2 s. The shield pool is kept and is back after. Built Session 16 | 14 s | yes |
+| Tail Mines | Drops a mine on your tail block: 30 damage to the first enemy block that touches it (a head hit is soaked by the shield first), you are immune, at most 3 mines (the oldest goes), 30 s life. Built Session 16 | 8 s | yes |
 | Frost Roar | Radius 5 units, slows enemy dragons 40% for 3 s | 12 s | later |
 
 ## Status effects (only two, to keep combos readable)
-- Burn: 3 damage/s for 3 s, refreshes, does not stack.
+- Burn (built, Session 16): 3 damage/s for 3 s on the HEAD (the shield soaks it), refreshed by every flame hit, does not stack. `d.burn` ticks.
+- EMP (built, Session 16): `d.emp` ticks, the disabled flag: no shield, no skills (see EMP Pulse).
 - Slow: -40% speed for 3 s.
 
 ## Perks and cards (build system, PROPOSED, Phase 7)
@@ -150,6 +157,7 @@ Right click is the Missile (built early). Skills go on E, a dragon equips ONE sk
 ## Aim and camera (built, PROPOSED numbers)
 - `aim` = world angle from your head to the cursor's world position. The sim stores it per dragon (`d.aim`) and fires along it; WASD steering is separate (`d.target`).
 - Camera pan: the view center sits `PAN = 0.4` of the way from the head toward the cursor, eased (`render.js`). Near the map border the camera clamps, and the aim still goes to the cursor's world position.
+- Crosshair aim (Session 17): every barrel shoots from its own block toward the cursor's world point, so a long body's shots meet at the crosshair (before, they flew parallel and a rear gun block missed by its own distance from the head). The turret still turns at `AIM_TURN` 5 rad/s and its lag applies to every barrel; the fan (`SPREAD` 0.05 rad per neighbouring barrel) is centered on the crosshair. A cursor closer than 1 unit to a barrel makes that barrel follow the turret. PROPOSED.
 - The crosshair is the OS cursor (CSS `cursor: url(...)`), not drawn on the canvas.
 - Bullets die on dragons (damage), walls, the border, or after their range.
 
@@ -159,14 +167,20 @@ Right click is the Missile (built early). Skills go on E, a dragon equips ONE sk
 - Block HP 0 behind the head: the dragon is cut there, that block and everything behind it scatter as orbs + shards, the front lives. Head HP 0 = death, everything scatters. Barrels are NOT removed by a cut yet.
 - Dragons grind each other (Session 15, replaces "ramming kills"): two touching blocks (head or body, either dragon) are pushed apart half each and BOTH lose `BUMP_DPS` 15 HP per second (a block is hurt once per tick however many blocks touch it; the head's shield soaks first). A touching head also grinds: 60% speed, like on a wall. Nobody dies from the touch itself: a head at 0 HP dies (shield and HP drain like on a wall), a body block at 0 HP cuts the tail as always. A boost ignores the slow. PROPOSED numbers, same as the wall grind.
 
+## Kills and standing (built, Session 17, PROPOSED)
+- Who killed whom: the last dragon that damaged you (shot, missile, flame, burn, mine, grinding against it) gets the kill if you die within 5 s of that damage. A wall or border death with nobody to blame is a plain death (no kill for anyone). If two heads die in the same tick each gets the other's kill.
+- Banner at the top center: "Cog killed Rivet" (colors of the dragons), "Rivet died" without a killer. A kill you are part of has a gold frame. Lines fade after 5 s, at most 5 at once.
+- Standing at the top right: all dragons ranked by kills, then fewer deaths, then more shards, shown as `kills / deaths`. The numbers stay when a dragon respawns (bots too) and reset with a new game. Hidden in solo Practice.
+
 ## Bots (built, Session 11, PROPOSED numbers in `LEVELS`, `public/shared/bot.js`)
-Bots are normal dragons driven by `botInput()`, which returns the same `{ angle, aim, fire, cast }` a player sends. They fight everyone, including each other. A dead bot respawns after 5 s.
+Bots are normal dragons driven by `botInput()`, which returns the same `{ angle, aim, aimX, aimY, fire, cast, skill }` a player sends (since Session 17 with the crosshair point, so their barrels converge on the target too). They fight everyone, including each other. A dead bot respawns after 5 s.
 | Level | Bots | Reacts every | Aim error | Looks ahead for walls | Sees dragons within | Behaviour |
 |---|---|---|---|---|---|---|
 | Easy | 3 | 0.5 s | +-0.5 rad | 3 units | 14 | shoots the head, wanders, grabs close pickups, fires bursts through walls, does not dodge other dragons |
 | Medium | 4 | 0.2 s | +-0.2 rad | 5 | 20 | dodges walls and dragons, checks line of sight, fires missiles, flees under 30% HP, hunts when idle |
 | Hard | 5 | every tick | +-0.05 rad | 8 | 28 | all of Medium, plus leads its shots and sees the farthest |
 Session 14: Medium and Hard shoot the frontmost gun block or core nothing else covers (head if none), only fire when the turret points at the target; Hard coils up (tight turn in place, keeps firing) under 60% head HP with the target within 5 units. In 100 duels per pairing: Hard beat Medium 93-3, Medium beat Easy 44-2, Hard beat Easy 93-0. Part targeting and the coil are about even against the same bot without them.
+Session 16, skills: each bot carries one random skill of its level (Easy: boost, repair. Medium: boost, repair, breath, mines. Hard: all five) and presses E by one rule: boost when grinding a wall or another dragon, or when running away (smart bots under 30% HP); repair under 40% / 50% / 60% head HP (Easy / Medium / Hard); breath when the target block is within 3.6 units and the turret points at it (breath and EMP bots close in to 80% of the range instead of circling at 9); EMP when a shielded foe without an EMP is within 4.5 units; mines when a foe within 12 units is beside or behind (more than 1.2 rad off its heading).
 Older numbers, measured in 60 headless 1v1 duels per pairing (base kit, small arena): Hard beat Easy 92%, Hard beat Medium 83%, Medium beat Easy 68%, same level vs same level about even.
 
 ## Missile and shield rules (from user)
