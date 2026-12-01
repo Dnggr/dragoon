@@ -46,6 +46,32 @@ export function drawMinimap(ctx, W, H, state, me, head, view) {
   ctx.beginPath();
   ctx.rect(x, y, mw, mh);
   ctx.clip();
+  const z = state.zone, pt = state.point, k = mw / state.w;
+  if (z) {                                     // the storm outside the safe circle, and a white ring on the next circle
+    ctx.fillStyle = 'rgba(255,40,70,0.35)';
+    ctx.beginPath();
+    ctx.rect(x, y, mw, mh);
+    ctx.arc(mx(z.x), my(z.y), z.r * k, 0, Math.PI * 2);
+    ctx.fill('evenodd');
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#6fd8ff';
+    ctx.beginPath();
+    ctx.arc(mx(z.x), my(z.y), z.r * k, 0, Math.PI * 2);
+    ctx.stroke();
+    if (z.stage !== 'hold') {
+      ctx.strokeStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(mx(z.nx), my(z.ny), z.nr * k, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (pt && pt.wait === 0) {                   // the control point: a gold ring (orange when contested)
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = pt.n > 1 ? '#ff9a2e' : '#ffd24d';
+    ctx.beginPath();
+    ctx.arc(mx(pt.x), my(pt.y), Math.max(3, pt.r * k), 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.lineWidth = 1;
   ctx.strokeStyle = 'rgba(255,255,255,0.7)';   // what the camera shows right now
   ctx.strokeRect(mx(view.x), my(view.y), (view.w / state.w) * mw, (view.h / state.h) * mh);

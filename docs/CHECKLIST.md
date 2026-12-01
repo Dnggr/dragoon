@@ -50,8 +50,19 @@ Done when: all five skills work in a match, show cooldowns in the HUD, and bots 
 - [x] Kill banner (`#feed`, top center): "Cog killed Rivet" in the dragons' colors, "Rivet died" with no killer, a line you are part of has a gold frame, 5 s then it fades, at most 5 lines
 - [x] Standing (`#standing`, top right under Leave): every dragon ranked by kills, then fewer deaths, then more shards, as `kills / deaths`, you in bold, a dead one dimmed. Hidden while you play alone (Practice)
 - [x] Bots: they already existed (Easy 3, Medium 4, Hard 5, menu buttons). What was missing was their score, so they count in the standing and the banner now (the old "bot kill counter" item). NO new bot controls were built, see the question in AI_ACTIVITY Session 17
-- [ ] OPEN, waiting for your pick (nothing built): "I can easily hit the limit (max)". Measured and options in AI_ACTIVITY Session 17
+- [x] "I can easily hit the limit (max)": answered by your pick in Session 18 (A thin the orbs, B caps grow with level), see the Battle pass section below
 - [x] Tests: `node tools/test-modules.mjs`, 204 checks (aim point, lag, fallback, kill credit for every damage source, score, respawn)
+
+### Battle pass: bots menu, caps, zone, objective (user request, Session 18, awaiting playtest)
+- [x] Bots menu: three number boxes (Easy, Medium, Hard, 0 to 8 each, 12 in all) next to Practice, saved in `localStorage` (`bots`, default 1 / 1 / 1). Any mix of levels in one game, bots in Practice, all zeros = solo. Replaces the three fixed-count buttons. 12 names and colors. The standing shows the top 8 rows plus you
+- [x] Option A (your pick): orbs thinned to a quarter, ONE constant, `PRACTICE_ORBS` in `main.js` (188 -> 47 on the 200 x 150 map). With a zone the orb and shard quotas also shrink with the next safe circle (`zoneFrac`)
+- [x] Option B (your pick): caps grow with level, `capOf(type, level)` in `sim.js` = `round(ceiling x level / 10)`, at least 1. Level 0 = 1 block of each type, level 10 = the old ceilings (gun 8, rapid 5, missile pod 2, shield 3). An orb past the cap for your level is a plate (the body still grows). The HUD has a third line with the caps at your level. The four old cap tests now run at level 10
+- [x] Zone (PUBG blue zone): safe circle shrinks in 5 phases, the next circle is shown first (white ring, also on the minimap), outside is the storm (red tint, blue edge, red pulse on screen, `STORM -n/s` in the HUD). A HEAD outside takes `dps` per second (2, 4, 7, 11, 16), the shield soaks it, no kill credit. After the last circle it holds 30 s, then a new round at full size. Spawns, pickups and the point use the NEXT circle. Menu checkbox "Shrinking zone + control point" (default on). All numbers PROPOSED (`ZONE_PHASES`, `ZONE_HOLD` in `sim.js`)
+- [x] Objective (my suggestion, you said "you suggest"): ONE control point. A head alone inside for 5 s captures it: +1 level, 3 module orbs drop on it, 5 s later it jumps to a new spot inside the next circle. Two heads freeze it (contested), an empty point drains. Gold ring on the floor with a capture bar, gold ring on the minimap, line in the top pill and the banner. Medium and Hard bots go for it and do not chase foes that are away from it, Easy ignores it. Alternatives I did not build: supply drops, several points
+- [x] Bots and the zone: every level runs to the next circle when outside the current one or about to be left behind, ignores loot outside the next circle, Wing Boost also fires in the storm
+- [x] Tests: 243 checks (new: caps by level, zone phases and shrink, storm damage, spawns and loot in the zone, point capture / contest / drain / jump, bots vs storm and point, 12 bots for 3 minutes)
+- [ ] User playtest: bot counts and mixes, is the cap-by-level too strict at the start (level 0 = 1 block per type), zone speed and storm damage, is 5 s on the point right (a capture happened 3 to 6 times per 10 minutes in a 12-bot headless run), do you want 2 points or supply drops instead
+- [ ] NOT tested by a human or in a real browser: menu inputs, HUD pill, banner lines, storm pulse (only a headless canvas frame of the zone, ring and minimap was looked at)
 
 ### Collision pass (user request, Session 15, awaiting playtest)
 - [x] Dragon vs dragon: touching no longer kills. Any two touching blocks (head or body, either dragon) are pushed apart and both lose `BUMP_DPS` (15) HP per second (a block is hurt once per tick, the head's shield soaks first). A touching head grinds (60% speed, like on a wall). Head HP 0 is still a death, a body block at 0 HP cuts the tail as before (`bump` in `sim.js`, tests in `tools/test-modules.mjs`)
@@ -109,7 +120,7 @@ Not done: tileset sprites for floor and walls. Kenney CC0 packs ARE reachable fr
 - [x] Wall grinding: head is pushed out of walls and the border, slows to 60%, loses 15 HP/s while pressed in (`GRIND_DPS`, `GRIND_SLOW`), sparks. Body blocks still take no damage. Ramming another dragon still kills
 - [x] Damage system: shots hurt other dragons (swept hit test, shield first), cut rule (a block at 0 HP scatters itself and everything behind it), head HP 0 = death
 - [x] Ranges shortened: basic 24 -> 15, missile 36 -> 26 (seek 24 -> 18)
-- [x] Bots (`public/shared/bot.js`): Easy (3 bots), Medium (4), Hard (5). Menu buttons start a practice game with them. Dead bots respawn after 5 s
+- [x] Bots (`public/shared/bot.js`): Easy, Medium, Hard. Since Session 18 the menu sets how many of each (the fixed 3 / 4 / 5 and the three buttons are gone). Dead bots respawn after 5 s
 - [ ] User playtest: grind damage and slowdown, range feel, bot difficulty (all numbers are constants in `sim.js` / `LEVELS` in `bot.js`)
 - [ ] Not built: losing a barrel when its block is cut, damage-taken screen feedback (the bot kill counter came in Session 17)
 

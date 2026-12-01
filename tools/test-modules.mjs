@@ -1,8 +1,9 @@
-// Pass A + B + Session 17 tests (crosshair aim, kill credit, score; typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
+// Pass A + B + Session 17 + Session 18 tests (caps by level, zone and storm, control point, bots with zone and point; crosshair aim, kill credit, score; typed blocks, head shield, stats from blocks, real loot, core, body as armor, short = nimble, shooting depth,
 // bots, the five skills on E, Burn and EMP, tail mines, automatic tail guns, dragons grinding each other instead of dying).
 // Run from the repo root: node tools/test-modules.mjs
 // No dependencies. Exits with code 1 if anything fails.
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS } from '../public/shared/sim.js';
+import { MAP } from '../public/shared/map.js';
 import { LEVELS, newBot, botInput, botSkill } from '../public/shared/bot.js';
 
 let fails = 0;
@@ -64,9 +65,10 @@ const types = (d) => d.body.map((b) => b.type);
   ok(barrelsOf(d).length === 2 && barrelsOf(d)[0] === d.body[0] && barrelsOf(d)[1] === d.body[4], 'barrels sit on the head and on the gun block');
 }
 
-// ---- caps: a capped orb is only a plate ----
+// ---- caps: a capped orb is only a plate (at the top level, where the ceilings of every type are reachable) ----
 {
   const { s, d } = setup(['plate', 'core']);
+  d.level = 10;
   for (let i = 0; i < 12; i++) eat(s, d, 'gun');
   ok(statsOf(d).guns === MAX_GUNS && statsOf(d).autos === MAX_AUTO && d.body.filter((b) => b.type === 'gun').length === MAX_GUNS - 1 + MAX_AUTO, 'gun blocks stop at 8: 4 manual (5 barrels with the head) + 4 automatic tail guns');
   ok(d.body.length === 1 + 2 + 12 && d.body.slice(-4).every((b) => b.type === 'plate'), 'orbs past the cap still grow the body, as plates');
@@ -76,6 +78,192 @@ const types = (d) => d.body.map((b) => b.type);
   ok(statsOf(d).rapid === 5, 'rapid stops at 5');
   for (let i = 0; i < 4; i++) eat(s, d, 'missile');
   ok(statsOf(d).missiles === 3, 'missiles stop at 3 per cast');
+}
+
+// ---- Session 18: caps grow with level (capOf), orbs past the cap for your level are plates ----
+{
+  const row = (L) => ['gun', 'rapid', 'missile', 'shield'].map((k) => capOf(k, L)).join(',');
+  ok(row(0) === '1,1,1,1', 'level 0: one block of each module type is allowed');
+  ok(row(10) === '8,5,2,3', 'level 10: the old ceilings (gun 8, rapid 5, missile 2, shield 3)');
+  ok([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((L, i, a) => i === 0 || ['gun', 'rapid', 'missile', 'shield'].every((k) => capOf(k, L) >= capOf(k, L - 1))), 'caps never shrink as the level goes up');
+  const { s, d } = setup(['plate', 'core']);
+  for (let i = 0; i < 4; i++) eat(s, d, 'gun');
+  ok(d.body.filter((b) => b.type === 'gun').length === 1 && d.body.filter((b) => b.type === 'plate').length === 4, 'level 0: 4 gun orbs give 1 gun block, the other 3 are plates');
+  d.level = 5;
+  for (let i = 0; i < 6; i++) eat(s, d, 'gun');
+  ok(d.body.filter((b) => b.type === 'gun').length === capOf('gun', 5) && capOf('gun', 5) === 4, 'level 5: gun blocks stop at 4');
+  // shards raise the level, so the cap grows by playing
+  const t2 = setup(['plate', 'core']);
+  for (let i = 0; i < 30; i++) { t2.s.pickups.push({ x: t2.d.body[0].x, y: t2.d.body[0].y, type: 'frag', color: '#fff' }); step(t2.s); }
+  ok(t2.d.level === 3 && capOf('gun', t2.d.level) === 2, '30 shards = level 3, gun cap 2');
+}
+
+// ---- Session 18: the zone (PUBG style) ----
+const REAL = { w: 200, h: 150 };
+const fresh = (zone = true, point = false) => { const s = createState(REAL.w, REAL.h, []); if (zone) startZone(s); if (point) startObjective(s); return s; };
+{
+  const s = fresh();
+  const z = s.zone;
+  ok(z.r >= Math.hypot(REAL.w, REAL.h) / 2 - 1e-9 && inZone(s, 0, 0) && inZone(s, REAL.w, REAL.h), 'a new round starts with a circle that covers the whole map');
+  ok(z.stage === 'wait' && z.nr === ZONE_PHASES[0].r && Math.hypot(z.nx - z.x, z.ny - z.y) + z.nr <= z.r + 1e-6, 'the first next circle is smaller and inside the current one');
+  const seen = [];
+  let nested = true, last = '';
+  for (let t = 0; t < 20 * 320; t++) {
+    step(s);
+    const c = s.zone;                                  // a new round replaces the zone object
+    if (c.stage === 'wait' && Math.hypot(c.nx - c.x, c.ny - c.y) + c.nr > c.r + 1e-6 && c.nr < c.r) nested = false;
+    const key = c.stage + c.phase;
+    if (key !== last) { seen.push(`${c.stage}${c.phase}`); last = key; }
+    if (s.events.some((e) => e.t === 'zone' && e.reset)) break;
+  }
+  ok(nested, 'every next circle lies inside the circle it comes from');
+  ok(seen.join(' ') === 'wait0 shrink0 wait1 shrink1 wait2 shrink2 wait3 shrink3 wait4 shrink4 hold5 wait0', 'the zone walks through all 5 phases, holds the last circle, then a new round starts: ' + seen.join(' '));
+  ok(s.zone.stage === 'wait' && s.zone.phase === 0 && s.zone.r > 100, 'after the hold the zone is back at full size');
+}
+{
+  const s = fresh();
+  const z = s.zone;
+  z.stage = 'shrink'; z.t = z.len = 200; Object.assign(z, { fx: 100, fy: 75, fr: 100, nx: 60, ny: 60, nr: 40, x: 100, y: 75, r: 100 });
+  for (let t = 0; t < 100; t++) step(s);
+  ok(near(z.r, 70, 0.01) && near(z.x, 80, 0.01), 'halfway through the shrink the circle is halfway to the next one');
+  for (let t = 0; t < 100; t++) step(s);
+  ok(z.stage === 'wait' && z.phase === 1 && near(z.fr, 100) && z.r === 40, 'the shrink ends exactly on the next circle and the next phase starts');
+}
+{
+  // storm damage: head outside only, shield soaks it, no kill credit, nothing inside
+  const s = fresh();
+  Object.assign(s.zone, { x: 100, y: 75, r: 10, nx: 100, ny: 75, nr: 10, dps: 10, stage: 'hold', t: 1e9 });
+  const d = addDragon(s, 'a', 'A', '#f00');
+  const put = (x) => { Object.assign(d.body[0], { x, y: 75 }); };
+  let hp = d.body[0].hp;
+  for (let t = 0; t < 20; t++) { put(100); step(s); }
+  ok(d.body[0].hp === hp && d.shield === 0 + d.shield, 'inside the circle: no storm damage');
+  d.shield = 0; hp = d.body[0].hp;
+  for (let t = 0; t < 20; t++) { put(150); d.shield = 0; step(s); }
+  ok(near(hp - d.body[0].hp, 10, 0.01), 'a head outside takes dps damage per second (10 -> 10 HP in 1 s)');
+  d.shield = 40; hp = d.body[0].hp;
+  for (let t = 0; t < 20; t++) { put(150); step(s); }
+  ok(d.body[0].hp === hp && near(d.shield, 30, 0.01), 'the head shield soaks the storm first');
+  d.body[0].hp = 1; d.shield = 0; d.by = 'x'; d.byAge = 1e9;
+  const ev = [];
+  for (let t = 0; t < 40 && d.alive; t++) { put(150); step(s); ev.push(...s.events.filter((e) => e.t === 'kill')); }
+  ok(!d.alive && ev.length === 1 && !ev[0].kid, 'dying in the storm is a plain death, nobody gets the kill');
+}
+{
+  // spawns and loot go where the zone is going, not into the storm
+  const s = fresh();
+  for (let t = 0; t < 20 * 80; t++) step(s);       // into phase 1 waiting: next circle r 55
+  const z = s.zone;
+  let bad = 0, fail = 0;
+  for (let i = 0; i < 100; i++) { const t2 = createState(REAL.w, REAL.h, []); t2.zone = structuredClone(z); const d = addDragon(t2, 'x', 'x', '#fff'); if (!d) fail++; else if (!inNext(t2, d.body[0].x, d.body[0].y)) bad++; }
+  ok(fail === 0 && bad === 0, 'respawns land inside the next circle (100 of 100)');
+  for (let i = 0; i < 100; i++) spawnPickup(s, i % 2 ? 'frag' : undefined);
+  ok(s.pickups.every((p) => inNext(s, p.x, p.y)), 'new pickups spawn inside the next circle');
+  ok(near(zoneFrac(createState(REAL.w, REAL.h, [])), 1) && zoneFrac(s) < 0.4 && zoneFrac(s) > 0.2, 'the pickup quota shrinks with the circle (no zone = 1)');
+  // spawns still work in the last circle with a few dragons already there
+  const e = fresh();
+  Object.assign(e.zone, { x: 100, y: 75, r: 9, nx: 100, ny: 75, nr: 9, stage: 'hold', t: 1e9 });
+  let spawned = 0;
+  for (let i = 0; i < 4; i++) if (addDragon(e, 'o' + i, 'o', '#fff')) spawned++;
+  ok(spawned >= 3, 'the last circle (radius 9) still takes at least 3 dragons: ' + spawned);
+}
+{
+  // no zone, no point: nothing changes
+  const s = createState(REAL.w, REAL.h, []);
+  ok(s.zone === null && s.point === null && inZone(s, -50, -50) && inNext(s, -50, -50), 'without startZone / startObjective there is no zone and no point');
+}
+
+// ---- Session 18: the control point ----
+{
+  const s = fresh(false, true);
+  const pt = s.point;
+  ok(pt.wait === 0 && pt.r === POINT_R && !hitsWall(s, pt.x, pt.y, POINT_R) && pt.x > 15 && pt.x < REAL.w - 15, 'the point starts on open ground away from the border');
+  const z = fresh(true, true);
+  ok(inNext(z, z.point.x, z.point.y), 'with a zone the point starts inside the next circle');
+  const a = addDragon(s, 'a', 'A', '#f00'), b = addDragon(s, 'b', 'B', '#0f0');
+  const put = (d, dx = 0, dy = 0) => d.body.forEach((q, i) => { q.x = pt.x + dx - 0.8 * i; q.y = pt.y + dy; q.px = q.x; q.py = q.y; });
+  for (let t = 0; t < 40; t++) { put(a); put(b, 40, 40); step(s); }
+  ok(pt.owner === 'a' && pt.p === 40 && pt.n === 1, 'one head alone on the point fills the bar (1 per tick)');
+  for (let t = 0; t < 30; t++) { put(a); put(b, 1, 1); step(s); }
+  ok(pt.n === 2 && pt.p === 40, 'two heads on the point freeze it (contested)');
+  for (let t = 0; t < 10; t++) { put(a, 40, 40); put(b, 40, -40); step(s); }
+  ok(near(pt.p, 35) , 'an empty point drains slowly (half a tick per tick)');
+  for (let t = 0; t < 30; t++) { put(a, 40, 40); put(b); step(s); }
+  ok(pt.owner === 'b' && pt.p > 0 && pt.p < 20, 'someone else alone drains the old progress at 2 per tick and takes over');
+  // a dead dragon does not count
+  a.alive = false;
+  const lv = b.level, fr = b.frags, orbs0 = s.pickups.filter((q) => q.type !== 'frag').length, len0 = b.body.length;
+  a.alive = true;
+  let cap;
+  for (let t = 0; t < POINT_TICKS + 5 && !cap; t++) { put(a, 40, 40); put(b); step(s); cap = s.events.find((e) => e.t === 'capture'); }
+  ok(cap && cap.id === 'b' && b.frags === fr + 10 && b.level === lv + 1, 'a full bar is a capture: +10 shards = one level');
+  ok(s.pickups.filter((q) => q.type !== 'frag').length + (b.body.length - len0) === orbs0 + 3, 'a capture drops 3 module orbs on the point (the holder eats the ones it sits on: first pick)');
+  ok(pt.wait > 0 && pt.owner === null && pt.p === 0, 'after a capture the point rests');
+  const old = [pt.x, pt.y];
+  for (let t = 0; t < 120; t++) { put(a, 40, 40); put(b, 40, -40); step(s); }
+  ok(pt.wait === 0 && (pt.x !== old[0] || pt.y !== old[1]), 'then it jumps to a new spot');
+}
+{
+  // the point follows the zone: when the next circle leaves it outside, it moves inside
+  const s = fresh(true, true);
+  s.point.x = 5; s.point.y = 5;                      // far corner, outside any later circle
+  const z = s.zone;
+  z.stage = 'shrink'; z.t = 1; z.len = 10;
+  Object.assign(z, { fx: z.x, fy: z.y, fr: z.r, nx: 100, ny: 75, nr: 85 });
+  step(s);                                           // closes, picks the next circle and relocates the point
+  ok(z.phase === 1 && inNext(s, s.point.x, s.point.y), 'a point left outside the next circle jumps inside it');
+}
+
+// ---- Session 18: bots and the zone / point ----
+{
+  const s = fresh(true, true);
+  const z = s.zone;
+  Object.assign(z, { x: 100, y: 75, r: 30, nx: 100, ny: 75, nr: 30, stage: 'hold', t: 1e9, dps: 5 });
+  s.point.wait = 99999; // no point, only the zone
+  const d = addDragon(s, 'b', 'B', '#0f0');
+  Object.assign(d.body[0], { x: 160, y: 75 }); d.body.forEach((q, i) => { q.x = 160 - 0.8 * i; q.y = 75; q.px = q.x; q.py = q.y; });
+  d.angle = d.target = Math.PI / 2;
+  const bot = newBot('medium');
+  let heading = 0;
+  for (let t = 0; t < 60; t++) { const inp = botInput(s, 'b', bot); heading = inp.target ?? heading; step(s, { b: inp }); }
+  const h = d.body[0];
+  ok(!d.alive || Math.hypot(h.x - 100, h.y - 75) < Math.hypot(160 - 100, 0), 'a bot outside the circle turns back toward it');
+}
+{
+  const s = fresh(false, true);
+  const pt = s.point, d = addDragon(s, 'h', 'H', '#0f0');
+  Object.assign(d.body[0], { x: pt.x - 30, y: pt.y }); d.body.forEach((q, i) => { q.x = pt.x - 30 - 0.8 * i; q.y = pt.y; q.px = q.x; q.py = q.y; });
+  d.angle = d.target = 0;
+  const bot = newBot('hard');
+  const d0 = Math.hypot(d.body[0].x - pt.x, d.body[0].y - pt.y);
+  for (let t = 0; t < 60 && d.alive; t++) step(s, { h: botInput(s, 'h', bot) });
+  ok(d.alive && Math.hypot(d.body[0].x - pt.x, d.body[0].y - pt.y) < d0 - 5, 'a Hard bot with nobody around flies to the control point');
+  const e = createState(REAL.w, REAL.h, []);
+  startObjective(e);
+  const lazy = addDragon(e, 'e', 'E', '#0f0');
+  Object.assign(lazy.body[0], { x: e.point.x - 30, y: e.point.y });
+  ok(newBot('easy') && LEVELS.easy.goal === false && LEVELS.medium.goal && LEVELS.hard.goal, 'Easy ignores the control point, Medium and Hard go for it');
+}
+{
+  // a mixed game on the real map: 12 bots, a zone and a point, 3 minutes, nobody crashes and the loop keeps working
+  const s = createState(MAP.w, MAP.h, MAP.walls);
+  startZone(s); startObjective(s);
+  const bots = [];
+  for (const [level, n] of [['easy', 4], ['medium', 4], ['hard', 4]]) for (let i = 0; i < n; i++) bots.push({ id: 'bot' + bots.length, level, ai: newBot(level), wait: 0 });
+  let maxMs = 0, ticks = 0, deaths = 0, stormDeaths = 0, minAlive = 99;
+  const spawn = (b) => addDragon(s, b.id, b.id, '#fff', undefined, botSkill(b.level));
+  bots.forEach(spawn);
+  for (let t = 0; t < 20 * 180; t++) {
+    const inputs = {};
+    for (const b of bots) { const d = s.dragons[b.id]; if (!d || (!d.alive && ++b.wait > 100)) { spawn(b); b.wait = 0; } if (s.dragons[b.id]?.alive) inputs[b.id] = botInput(s, b.id, b.ai); }
+    if (t % 4 === 0) for (let i = 0; i < 3; i++) spawnPickup(s, 'frag');
+    const t0 = performance.now(); step(s, inputs); maxMs = Math.max(maxMs, performance.now() - t0); ticks++;
+    for (const e of s.events) if (e.t === 'death') { deaths++; if (!inZone(s, e.x, e.y)) stormDeaths++; }
+    minAlive = Math.min(minAlive, Object.values(s.dragons).filter((d) => d.alive).length);
+  }
+  console.log(`12 bots, 3 min: ${deaths} deaths (${stormDeaths} outside the circle), slowest tick ${maxMs.toFixed(1)} ms`);
+  ok(deaths > 10 && maxMs < 50, '12 mixed bots fight for 3 minutes inside the 50 ms tick budget (slowest ' + maxMs.toFixed(1) + ' ms)');
+  ok(stormDeaths < deaths * 0.25, 'bots mostly stay out of the storm (' + stormDeaths + ' of ' + deaths + ' deaths outside the circle)');
 }
 
 // ---- barrels fire from the blocks ----

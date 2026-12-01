@@ -32,7 +32,7 @@ dragoon/
     assets/               <- icons/*.svg (own CC0 icons; dragon.svg is game-icons.net CC BY 3.0), sprites/ (own cannon.svg, Kenney PNGs CC0, own bundle: skins/ guns/ bullets/ missiles/ + manifest.json + preview.html, wired in since Session 13), CREDITS.md
     main.js               <- boot, screen switching, game loop, HUD, look pickers
     looks.js              <- cosmetic ids (skin, gun, bullet, missile) -> image files via sprites/manifest.json; cleanLook, randomLook
-    settings.js           <- localStorage (name, color, glow)
+    settings.js           <- localStorage (name, color, glow, skin, gun, bullet, missile, skill, bots, battle)
     input.js              <- WASD/arrows -> steering angle; mouse position + held left button (right click in Phase 6)
     render.js             <- canvas, sprite dragons, barrels, bullets, camera + zoom + cursor pan, interpolation, glow
     effects.js            <- particles (muzzle, hits, explosions, rings, trails) fed by state.events; client only
@@ -56,7 +56,8 @@ dragoon/
 - `effects.js`: `addEvents(state.events)` (called by `main.js` after every `step()`) turns sim events into particles; `updateFx` / `drawFx(layer)` run inside `draw()` (layer `under` = scorch marks and the boost jets, `over` = the rest). Missile trails are spawned per frame from `state.bullets`. pixelfx (MIT, github.com/patch-gg/pixelfx) sprite sheets from `assets/pixelfx/` (`<name>.png` + `<name>.json`, `meta.pixelfx` = fps, loop, frames, frameSize, pivot, columns) are played natively with `drawImage` (`kind: 'sheet'`, `playSheet`, `drawSheet`): `hit-spark` on `hit`, `parry` on `bump` (at most one per 0.3 s), `jetpack` (looping) on the tail block of every dragon with `d.boost > 0` (`makeJets`, rebuilt each frame). A sheet that fails to load is skipped. Re-export with `node tools/render.mjs <id> --sheet` in a pixelfx checkout. Never touches the state.
 - `minimap.js`: `drawMinimap()` called last by `draw()`. Zones + walls are painted once into an offscreen layer; each frame adds the view box and your head. Enemies are not shown.
 - `input.js`: held WASD/arrow keys -> one steering angle (undefined = no key); cursor position; held left button (only a press on the canvas counts, so UI buttons never fire). `main.js` turns the cursor into a world point and an `aim` angle with `toWorld()` (`aimInput`) and passes `{ angle, aim, aimX, aimY, fire, cast, skill }` to `step()` each tick (`skill` = E held, `skilling()` in `input.js`).
-- `settings.js`: `localStorage` with defaults.
+- `settings.js`: `localStorage` with defaults. Session 18 added `bots` (`{ easy, medium, hard }`, 0 to 8 each, 12 in all, cleaned by `cleanBots` in `main.js`) and `battle` (zone + control point on or off).
+- Zone and control point (Session 18): `sim.js` owns both. `s.zone` and `s.point` are `null` until a game calls `startZone(s)` / `startObjective(s)`, so every test and any room without them is unchanged. `tickZone` runs first in `step()`, `tickPoint` after the deaths, `storm` per dragon in the dragon loop. Helpers `inZone` (current circle, the storm test), `inNext` (the circle it closes onto), `zoneFrac` (share of the map, scales the pickup quotas). Spawns (`addDragon`), pickups (`spawnPickup`) and the point (`placePoint`) all use the NEXT circle. `render.js` draws `drawZone` and `drawPoint` under the dragons, `minimap.js` adds the storm, both rings and the point, `main.js` has the pill (`zoneBar`), the banner events and the storm pulse. `bot.js` has `toSafety` and `toPoint`.
 - `server.js`: owns rooms and state, calls `step()` every tick, broadcasts snapshots.
 
 ## Simulation model (CONFIRMED: slither-style; numbers PROPOSED)
@@ -104,6 +105,8 @@ dragoon/
 state = {
   tick: 0, w: 80, h: 60,
   walls: [{ x, y, w, h }],
+  zone: null,                              // Session 18, null = no zone: { x, y, r (current safe circle), nx, ny, nr (the circle it closes onto), fx, fy, fr (where the shrink started), phase, stage: 'wait'|'shrink'|'hold', t, len (ticks), dps }
+  point: null,                             // Session 18, null = no objective: { x, y, r, owner (dragon id), p (capture ticks), n (heads inside), wait (ticks of rest after a capture) }
   dragons: {                               // keyed by player id
     id: { id, name, color, alive,    // id again inside the dragon (Session 17: the kill credit needs it)
           angle, target,                   // radians: current heading, wanted heading
@@ -151,6 +154,12 @@ Canvas 2D (`translate`/`rotate` for squares and sprites, `globalCompositeOperati
 ## Key decisions
 | Decision | Why | Status |
 |---|---|---|
+| Module caps = `round(ceiling x level / 10)`, at least 1 (`capOf`) | User pick B in Session 18: level, not luck, sets the ceiling | PROPOSED (formula) |
+| Orb density a quarter of the old one (`PRACTICE_ORBS`) | User pick A in Session 18 | CONFIRMED |
+| Zone in 5 phases with a 30 s hold and a new round (`ZONE_PHASES`) | User asked for the PUBG concept; the loop keeps a practice game going | PROPOSED |
+| Storm hurts the head only, the shield soaks it, no kill credit | Same rule as grinding, easy to read | PROPOSED |
+| Spawns inside a zone check only 6 units ahead (15 without a zone) | Walls grind now; 15 units rejected every spot of a small circle among walls (measured: a quarter of late circles had 0 spawns) | PROPOSED |
+| One control point, 5 s alone to capture, contested = frozen | You said "you suggest"; fights happen where the point is | PROPOSED |
 | Plain JS + Canvas, no framework | Game is one canvas | CONFIRMED |
 | Slither-style free movement and camera only, steered with WASD (replaced the grid and mouse steering) | User request; keeps the mouse free for aiming | CONFIRMED |
 | Square dragons, not circles | Sketch; only camera and movement are copied from slither | CONFIRMED |
@@ -159,7 +168,7 @@ Canvas 2D (`translate`/`rotate` for squares and sprites, `globalCompositeOperati
 | No free boost, Wing Boost is a skill | Avoid scope; right click is for skills | CONFIRMED |
 | Rectangular map with rect walls (from sketch), 200x150, 4-way symmetric | User sketch; user asked for a big map | CONFIRMED (layout PROPOSED) |
 | Map data in `shared/map.js`, visuals (zones, emblem) beside it | Server will import the same file in Phase 3 | PROPOSED |
-| Spawn needs 15 units of open ground ahead | Walls made instant deaths possible | PROPOSED |
+| Spawn needs 15 units of open ground ahead (6 with a zone, see above) | Walls made instant deaths possible | PROPOSED |
 | Server-authoritative, separate host (A) | One source of truth, long-lived tick loop | CONFIRMED |
 | No login, guests + localStorage | Nothing worth saving yet | CONFIRMED |
 | Cut-the-body rule, HP on every part | User request | CONFIRMED |

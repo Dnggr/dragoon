@@ -103,7 +103,15 @@ Below 10 blocks a dragon turns faster (up to +1.0 rad/s for a lone head) and its
 - The shield pool belongs to the head. Hits on the head (bullets, missiles) and wall grinding drain it first; hits on body blocks bypass it completely, so the body is armor and the shield protects only the head.
 - It refills at 5 HP/s after 4 s (80 ticks) without any damage (a hit on a body block restarts the timer too), up to 40 per shield block. A cut that removes a shield block clamps the pool to the new cap.
 
+## Zone and control point (built, Session 18, numbers PROPOSED, `ZONE_PHASES` / `POINT_*` in `sim.js`)
+- Zone (the PUBG blue zone): a safe circle covers the map at the start and shrinks in 5 phases. Each phase first shows the next circle (white ring) for a wait, then the edge closes onto it. Outside is the storm: a head outside takes damage per second, 2, 4, 7, 11, 16 for the phases (the closing circle's tier), the head shield soaks it, nobody gets a kill for it.
+- Timeline (seconds, wait + shrink): radius 85 (45 + 30), 55 (35 + 25), 32 (30 + 20), 18 (25 + 20), 9 (20 + 15), then the last circle holds 30 s and a new round starts at full size. About 4.5 minutes to the last circle.
+- Dragons respawn and pickups spawn inside the NEXT circle. Pickup quotas scale with the circle's share of the map, so the last circle is not flooded.
+- Control point: one at a time, radius 5, placed on open ground inside the next circle. A head alone on it fills a bar in 5 s (someone else's progress drains first, 2 per tick), two or more heads freeze it, an empty point drains slowly. Captured: the holder gets 10 shards (one level) and 3 module orbs drop on the point (the holder sitting on it usually eats the first ones), the point rests 5 s, then jumps. A point left outside a new next circle jumps inside it.
+- Why it is built this way: with orbs thinned to a quarter and caps tied to level, the point is one of the few places to get a level and modules in bulk, so the fights happen there.
+
 ## Orbs (4 types from the sketch, retuned)
+Session 18: every module type has a cap that grows with level, `round(ceiling x level / 10)`, at least 1: gun blocks 1 / 2 / 2 / 3 / 4 at levels 0 to 4, up to 8 at level 10, rapid up to 5, missile pods up to 2, shield blocks up to 3. An orb past the cap for your level only becomes a plate. Orb density is a quarter of the old one (one constant, `PRACTICE_ORBS` in `main.js`).
 Square glowing cards with a letter. Random type on scatter and on the map. Each stacks up to a cap and lasts until death. In Phase 1 an orb only adds a body block.
 | # | Pickup | Effect | Cap |
 |---|---|---|---|
@@ -176,11 +184,12 @@ Right click is the Missile (built early). Skills go on E, a dragon equips ONE sk
 Bots are normal dragons driven by `botInput()`, which returns the same `{ angle, aim, aimX, aimY, fire, cast, skill }` a player sends (since Session 17 with the crosshair point, so their barrels converge on the target too). They fight everyone, including each other. A dead bot respawns after 5 s.
 | Level | Bots | Reacts every | Aim error | Looks ahead for walls | Sees dragons within | Behaviour |
 |---|---|---|---|---|---|---|
-| Easy | 3 | 0.5 s | +-0.5 rad | 3 units | 14 | shoots the head, wanders, grabs close pickups, fires bursts through walls, does not dodge other dragons |
-| Medium | 4 | 0.2 s | +-0.2 rad | 5 | 20 | dodges walls and dragons, checks line of sight, fires missiles, flees under 30% HP, hunts when idle |
-| Hard | 5 | every tick | +-0.05 rad | 8 | 28 | all of Medium, plus leads its shots and sees the farthest |
+| Easy | 0 to 8 (menu) | 0.5 s | +-0.5 rad | 3 units | 14 | shoots the head, wanders, grabs close pickups, fires bursts through walls, does not dodge other dragons |
+| Medium | 0 to 8 (menu) | 0.2 s | +-0.2 rad | 5 | 20 | dodges walls and dragons, checks line of sight, fires missiles, flees under 30% HP, hunts when idle |
+| Hard | 0 to 8 (menu) | every tick | +-0.05 rad | 8 | 28 | all of Medium, plus leads its shots and sees the farthest |
 Session 14: Medium and Hard shoot the frontmost gun block or core nothing else covers (head if none), only fire when the turret points at the target; Hard coils up (tight turn in place, keeps firing) under 60% head HP with the target within 5 units. In 100 duels per pairing: Hard beat Medium 93-3, Medium beat Easy 44-2, Hard beat Easy 93-0. Part targeting and the coil are about even against the same bot without them.
 Session 16, skills: each bot carries one random skill of its level (Easy: boost, repair. Medium: boost, repair, breath, mines. Hard: all five) and presses E by one rule: boost when grinding a wall or another dragon, or when running away (smart bots under 30% HP); repair under 40% / 50% / 60% head HP (Easy / Medium / Hard); breath when the target block is within 3.6 units and the turret points at it (breath and EMP bots close in to 80% of the range instead of circling at 9); EMP when a shielded foe without an EMP is within 4.5 units; mines when a foe within 12 units is beside or behind (more than 1.2 rad off its heading).
+Session 18: the menu sets how many bots of each level play (12 in all, any mix, Practice included). With a zone every level runs to the next circle when it is outside the current one or about to be left behind, and ignores loot outside the next circle. Medium and Hard go for the control point when nobody is in sight and do not chase a foe that is away from it (shots still go at the foe); Easy ignores it.
 Older numbers, measured in 60 headless 1v1 duels per pairing (base kit, small arena): Hard beat Easy 92%, Hard beat Medium 83%, Medium beat Easy 68%, same level vs same level about even.
 
 ## Missile and shield rules (from user)

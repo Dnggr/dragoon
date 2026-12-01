@@ -95,6 +95,27 @@ export const MINE_DMG = 30;
 export const MINE_R = 0.4;
 export const MINE_TTL = 600;          // 30 s
 export const MAX_MINES = 3;
+// Zone (the PUBG blue zone, Session 18): a safe circle that shrinks in ZONE_PHASES steps. Every phase first SHOWS the next circle (always inside the
+// current one) for `wait` ticks, then the edge closes onto it over `shrink` ticks. A dragon whose HEAD is outside the circle takes `dps` damage per second
+// (the head shield soaks it like grinding, nobody gets a kill for it). The storm tier is the one of the circle that is closing. After the last circle the
+// zone holds ZONE_HOLD ticks, then a new round starts at full size. Off unless a game calls startZone. Numbers PROPOSED (seconds here, converted to ticks).
+const secs = (n) => Math.round((n * 1000) / TICK_MS);
+export const ZONE_PHASES = [
+  { r: 85, wait: secs(45), shrink: secs(30), dps: 2 },
+  { r: 55, wait: secs(35), shrink: secs(25), dps: 4 },
+  { r: 32, wait: secs(30), shrink: secs(20), dps: 7 },
+  { r: 18, wait: secs(25), shrink: secs(20), dps: 11 },
+  { r: 9, wait: secs(20), shrink: secs(15), dps: 16 },
+];
+export const ZONE_HOLD = secs(30);
+// Objective (Session 18): ONE control point at a time. A dragon whose HEAD is inside POINT_R and alone there fills the capture bar, two or more heads =
+// contested (frozen), an empty point drains. Full = captured: the holder gets POINT_SHARDS shards (one level) and POINT_ORBS module orbs drop on the point,
+// then it jumps to a new spot POINT_PAUSE ticks later (inside the NEXT zone circle when there is a zone). Off unless a game calls startObjective.
+export const POINT_R = 5;
+export const POINT_TICKS = 100;        // 5 s alone on the point (measured: 8 s gave 2 to 4 captures in 10 minutes with 12 bots, 5 s gives 3 to 6)
+export const POINT_PAUSE = 100;        // 5 s between a capture and the next point
+const POINT_SHARDS = 10;               // = FRAGS_PER_LEVEL: one level
+const POINT_ORBS = 3;
 // Dragons are solid to each other. Any two blocks that touch (head or body, either dragon) are pushed apart and each loses
 // BUMP_DPS HP per second (a block is hurt once per tick however many blocks touch it; the head's shield soaks it first). Touching
 // no longer kills: only head HP 0 does, so a cut (a body block at 0 HP) is how a long grind ends a tail.
@@ -138,10 +159,15 @@ const SCALE_PER_FRAG = 0.01;    // body size +1% per shard, x2 at MAX_FRAGS
 const HP_PER_LEVEL = 0.10;      // +10% max HP per level
 const DMG_PER_LEVEL = 0.08;     // +8% damage per level (used by attacks from Phase 5)
 
+// Module caps grow with level (Session 18, option B of the "I hit the limit" question): a fresh dragon may hold 1 block of each module type, and the
+// ceiling of every type (MOD_CAP) is reached at the top level (MAX_FRAGS / FRAGS_PER_LEVEL = 10). An orb past the cap for your level is a plate.
+export const capOf = (type, level) => Math.max(1, Math.round((MOD_CAP[type] * level) / (MAX_FRAGS / FRAGS_PER_LEVEL)));
+
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randomColor = () => `hsl(${Math.floor(rand(0, 360))} 85% 60%)`;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const inDisc = (cx, cy, r) => { const a = rand(0, 2 * Math.PI), k = Math.sqrt(Math.random()) * r; return [cx + Math.cos(a) * k, cy + Math.sin(a) * k]; };   // a uniform random point in a disc
 // 0 at NIMBLE_LEN blocks or more, 1 for a lone head: how "short" a dragon is.
 export const nimbleOf = (d) => Math.min(1, Math.max(0, (NIMBLE_LEN - d.body.length) / (NIMBLE_LEN - 1)));
 const turnRate = (d) => Math.max(TURN_MIN, TURN_MAX - TURN_LOSS * d.body.length) + NIMBLE_TURN * nimbleOf(d);
@@ -226,17 +252,22 @@ function pushOut(s, seg, r) {
 }
 
 export function createState(w = 80, h = 60, walls = []) {
-  return { tick: 0, w, h, walls, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, events: [] };   // score[id] = { kills, deaths }, kept when an id respawns
+  return { tick: 0, w, h, walls, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, events: [] };   // score[id] = { kills, deaths }, kept when an id respawns
 }
 
 // body[0] is the head. px/py = position one tick ago, used by the renderer to interpolate.
 // look = { skin, gun, bullet, missile }: cosmetic ids for render.js only, step() never reads them.
 // equip = the one skill on E (one of SKILLS, anything else becomes Wing Boost).
+// With a zone (Session 18) a dragon spawns inside the circle the zone is going to (never in the storm) and faces its middle. The open-ground check
+// is only 6 units (walls grind, they no longer kill, and the 15 units rejected every spot of a small circle that sits among walls) and the
+// crowding distance shrinks with the circle, so a respawn still works late in a round.
 export function addDragon(s, id, name, color, look, equip) {
-  const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3);
+  const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3), z = s.zone, c = z && { x: z.nx, y: z.ny, r: z.nr };
+  const ahead = c ? [3, 6] : [3, 6, 9, 12, 15], safe = c ? Math.min(SAFE_SPAWN, c.r * 0.4) : SAFE_SPAWN;
   for (let tries = 0; tries < 200; tries++) {
-    const x = rand(mx, s.w - mx), y = rand(my, s.h - my);
-    const angle = Math.atan2(s.h / 2 - y, s.w / 2 - x);   // face the middle of the map
+    const [x, y] = c ? inDisc(c.x, c.y, Math.max(0, c.r - 3)) : [rand(mx, s.w - mx), rand(my, s.h - my)];
+    if (x < mx || y < my || x > s.w - mx || y > s.h - my) continue;
+    const angle = Math.atan2((c ? c.y : s.h / 2) - y, (c ? c.x : s.w / 2) - x);   // face the middle of the map (or of the next safe circle)
     const body = Array.from({ length: START_LEN }, (_, i) => {
       const bx = x - Math.cos(angle) * SPACING * i, by = y - Math.sin(angle) * SPACING * i;
       const type = i === 0 ? 'head' : i === 2 ? 'core' : 'plate', hp = baseHp(type);   // starter body: head, plate, core, plate, plate
@@ -244,20 +275,22 @@ export function addDragon(s, id, name, color, look, equip) {
     });
     if (body.some((seg) => hitsWall(s, seg.x, seg.y, HEAD_R + 1))) continue;
     // open ground ahead too: every 3 units up to 15 in front of the head (about 2.5 s of flying)
-    if ([3, 6, 9, 12, 15].some((k) => hitsWall(s, x + Math.cos(angle) * k, y + Math.sin(angle) * k, HEAD_R + 1))) continue;
+    if (ahead.some((k) => hitsWall(s, x + Math.cos(angle) * k, y + Math.sin(angle) * k, HEAD_R + 1))) continue;
     const crowded = Object.values(s.dragons).some((o) =>
-      o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < SAFE_SPAWN));
+      o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < safe));
     if (crowded) continue;
     s.dragons[id] = { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: SKILLS.includes(equip) ? equip : 'boost', use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
     return s.dragons[id];
   }
 }
 
-// type 'frag' = small shard (XP). No type = random orb (gun, rapid, shield, missile).
+// type 'frag' = small shard (XP). No type = random orb (gun, rapid, shield, missile). With a zone, pickups spawn inside the NEXT safe circle (loot in
+// the storm would be a trap and never get collected).
 export function spawnPickup(s, type) {
+  const z = s.zone;
   for (let i = 0; i < 50; i++) {
-    const x = rand(1, s.w - 1), y = rand(1, s.h - 1);
-    if (!hitsWall(s, x, y, 0.5)) {
+    const [x, y] = z ? inDisc(z.nx, z.ny, Math.max(0, z.nr - 1)) : [rand(1, s.w - 1), rand(1, s.h - 1)];
+    if (x > 1 && y > 1 && x < s.w - 1 && y < s.h - 1 && !hitsWall(s, x, y, 0.5)) {
       s.pickups.push({ x, y, type: type || pick(TYPES), color: randomColor() });
       return;
     }
@@ -277,6 +310,7 @@ export function spawnPickup(s, type) {
 export function step(s, inputs = {}) {
   s.tick++;
   s.events = [];
+  tickZone(s);
   const alive = Object.values(s.dragons).filter((d) => d.alive);
   Object.entries(s.dragons).forEach(([id, d]) => {
     if (!d.alive) return;
@@ -297,6 +331,7 @@ export function step(s, inputs = {}) {
   tickMines(s);
   const dead = alive.filter(isDead);
   for (const d of dead) scatter(s, d);
+  tickPoint(s);
   for (const [id, d] of Object.entries(s.dragons)) {
     if (!d.alive) continue;
     cutDead(s, d);
@@ -305,6 +340,7 @@ export function step(s, inputs = {}) {
     autoFire(s, id, d);
     launch(s, id, d);
     useSkill(s, id, d);
+    storm(s, d);
     status(d);
     regen(d);
   }
@@ -469,6 +505,106 @@ function tickMines(s) {
     }
     return true;
   });
+}
+
+// ---- zone (see ZONE_PHASES) ----
+// The circle everything is measured against: `inZone` = the current safe circle (outside it is the storm), `inNext` = the circle it is closing onto
+// (where bots go, where loot and the point are placed), both true everywhere when there is no zone. `zoneFrac` = the next circle's share of the map, so
+// pickup quotas shrink with it instead of piling up in a small circle.
+export const inZone = (s, x, y) => !s.zone || dist(x, y, s.zone.x, s.zone.y) <= s.zone.r;
+export const inNext = (s, x, y, margin = 0) => !s.zone || dist(x, y, s.zone.nx, s.zone.ny) <= s.zone.nr - margin;
+export const zoneFrac = (s) => (s.zone ? Math.min(1, (Math.PI * s.zone.nr ** 2) / (s.w * s.h)) : 1);
+
+// A new round: the zone starts as a circle that covers the whole map and shows the first smaller circle.
+export function startZone(s) {
+  const z = (s.zone = { x: s.w / 2, y: s.h / 2, r: Math.hypot(s.w, s.h) / 2, fx: 0, fy: 0, fr: 0, nx: 0, ny: 0, nr: 0, phase: 0, stage: 'wait', t: 0, len: 0, dps: 0 });
+  nextCircle(s, z);
+}
+
+// Pick the next circle: its center is a uniform random spot that keeps it inside the current circle (and a bit away from the map edge), then wait.
+// A point that would be left outside it jumps inside.
+function nextCircle(s, z) {
+  const ph = ZONE_PHASES[z.phase], nr = Math.min(ph.r, z.r), m = Math.min(25, s.w / 4, s.h / 4);
+  let x, y;
+  for (let i = 0; i < 30; i++) {                      // a center on open ground (not inside a wall), the last try is taken as it is
+    [x, y] = inDisc(z.x, z.y, z.r - nr);
+    x = Math.min(Math.max(x, m), s.w - m);
+    y = Math.min(Math.max(y, m), s.h - m);
+    if (!hitsWall(s, x, y, 3)) break;
+  }
+  Object.assign(z, { nx: x, ny: y, nr, stage: 'wait', t: ph.wait, len: ph.wait });
+  if (s.point && !inNext(s, s.point.x, s.point.y)) placePoint(s);
+}
+
+function tickZone(s) {
+  const z = s.zone;
+  if (!z) return;
+  z.t--;
+  if (z.stage === 'shrink') {                         // the edge slides onto the next circle
+    const u = 1 - z.t / z.len;
+    z.x = z.fx + (z.nx - z.fx) * u;
+    z.y = z.fy + (z.ny - z.fy) * u;
+    z.r = z.fr + (z.nr - z.fr) * u;
+  }
+  if (z.t > 0) return;
+  if (z.stage === 'wait') {                           // wait over: the edge starts to close, with the storm of this phase
+    const ph = ZONE_PHASES[z.phase];
+    Object.assign(z, { stage: 'shrink', t: ph.shrink, len: ph.shrink, fx: z.x, fy: z.y, fr: z.r, dps: ph.dps });
+    s.events.push({ t: 'zone', closing: true });
+  } else if (z.stage === 'shrink') {                  // closed: the next phase, or the last circle for a while
+    Object.assign(z, { x: z.nx, y: z.ny, r: z.nr });
+    if (++z.phase < ZONE_PHASES.length) nextCircle(s, z);
+    else Object.assign(z, { stage: 'hold', t: ZONE_HOLD, len: ZONE_HOLD });
+  } else {                                            // held long enough: a new round at full size
+    startZone(s);
+    s.events.push({ t: 'zone', reset: true });
+  }
+}
+
+// The storm: a head outside the safe circle takes the closing circle's damage per second. The head shield soaks it (like grinding), and no
+// `by`, so nobody gets a kill for it.
+function storm(s, d) {
+  const z = s.zone, h = d.body[0];
+  if (z && z.dps && !inZone(s, h.x, h.y)) hurt(d, h, z.dps * DT);
+}
+
+// ---- objective (see POINT_R) ----
+export function startObjective(s) {
+  s.point = { x: s.w / 2, y: s.h / 2, r: POINT_R, owner: null, p: 0, n: 0, wait: 0 };
+  placePoint(s);
+}
+
+// Put the point on open ground (a whole POINT_R disc free of walls; after 60 failed tries a smaller one): inside the middle 60% of the next circle
+// when there is a zone, anywhere away from the border when there is not. No spot found = it stays where it was.
+function placePoint(s) {
+  const pt = s.point, z = s.zone;
+  for (let i = 0; i < 120; i++) {
+    const [x, y] = z ? inDisc(z.nx, z.ny, z.nr * 0.6) : [rand(15, s.w - 15), rand(15, s.h - 15)];
+    if (hitsWall(s, x, y, i < 60 ? POINT_R : 1.5)) continue;
+    Object.assign(pt, { x, y, owner: null, p: 0, n: 0, wait: 0 });
+    s.events.push({ t: 'point', x, y });
+    return;
+  }
+}
+
+// Heads inside the point count. One dragon alone fills the bar (someone else's progress drains first, 2 per tick), two or more freeze it, an
+// empty point slowly drains. A full bar is a capture. After a capture the point rests for POINT_PAUSE ticks (the loot lies there), then it jumps.
+function tickPoint(s) {
+  const pt = s.point;
+  if (!pt) return;
+  if (pt.wait > 0) { if (--pt.wait === 0) placePoint(s); return; }
+  const on = Object.values(s.dragons).filter((d) => d.alive && dist(d.body[0].x, d.body[0].y, pt.x, pt.y) < pt.r);
+  pt.n = on.length;
+  if (on.length > 1) return;
+  if (!on.length) { pt.p = Math.max(0, pt.p - 0.5); if (!pt.p) pt.owner = null; return; }
+  const d = on[0];
+  if (pt.owner && pt.owner !== d.id) { pt.p -= 2; if (pt.p > 0) return; pt.p = 0; }
+  pt.owner = d.id;
+  if (++pt.p < POINT_TICKS) return;
+  for (let i = 0; i < POINT_SHARDS; i++) eatShard(s, d);          // one level
+  for (let i = 0; i < POINT_ORBS; i++) { const [x, y] = inDisc(pt.x, pt.y, 2); s.pickups.push({ x, y, type: pick(TYPES), color: d.color }); }
+  s.events.push({ t: 'capture', x: pt.x, y: pt.y, c: d.color, id: d.id, k: d.name });
+  Object.assign(pt, { owner: null, p: 0, n: 0, wait: POINT_PAUSE });
 }
 
 // Status counters: Burn hurts the head every tick (the shield soaks it) and runs out; EMP just runs out (hurt, regen and useSkill read it).
@@ -679,9 +815,9 @@ function collect(s, d) {
     s.pickups.splice(i, 1);
     s.events.push({ t: 'pickup', x: p.x, y: p.y, c: p.color, orb: p.type !== 'frag' });
     if (p.type === 'frag') { eatShard(s, d); continue; }
-    // every orb adds a block at the tail, of its own type; at the cap for that type it is only a plate (modules never exceed the caps).
+    // every orb adds a block at the tail, of its own type; at the cap for that type AT THIS LEVEL (capOf) it is only a plate (modules never exceed the caps).
     // A dragon without a core grows one first: the orb becomes the core (no shield refill and no skill until then)
-    const type = !hasCore(d) ? 'core' : d.body.filter((b) => b.type === p.type).length < MOD_CAP[p.type] ? p.type : 'plate';
+    const type = !hasCore(d) ? 'core' : d.body.filter((b) => b.type === p.type).length < capOf(p.type, d.level) ? p.type : 'plate';
     growTail(d, type);
     centerCore(d);
     if (type === 'shield') d.shield = Math.min(statsOf(d).shieldMax, d.shield + SHIELD_STEP);   // a fresh shield block comes charged

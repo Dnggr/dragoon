@@ -3,7 +3,7 @@
 // under dragons and orbs, two layers of drifting embers that move faster than the floor, and a vignette.
 // Dragon blocks, barrels, bullets and missiles are sprites (public/assets/sprites): the Kenney hull and bullets plus our own
 // bundle. Each dragon carries a cosmetic `look` (skin, gun, bullet, missile ids, see looks.js) that picks its images.
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
@@ -261,6 +261,65 @@ function embers(ctx, W, H, size, camX, camY, now) {
 
 // alpha = how far we are into the current tick (0..1), used to slide between ticks.
 // mouse = cursor in CSS px (or null): the camera drifts toward it while you are alive.
+// The storm: everything outside the safe circle is tinted red (an even-odd fill, a rectangle with the circle cut out) and the edge glows blue.
+// While the zone waits or closes, a thin white ring marks the NEXT circle, the one to run to.
+function drawZone(ctx, state, sx, sy, size, W, H, now) {
+  const z = state.zone;
+  if (!z) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,40,70,0.2)';
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.arc(sx(z.x), sy(z.y), z.r * size, 0, Math.PI * 2);
+  ctx.fill('evenodd');
+  ctx.shadowColor = '#6fd8ff';
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = `rgba(111,216,255,${0.7 + 0.3 * Math.sin(now / 300)})`;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(sx(z.x), sy(z.y), z.r * size, 0, Math.PI * 2);
+  ctx.stroke();
+  if (z.stage !== 'hold') {
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx(z.nx), sy(z.ny), z.nr * size, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// The control point: a ring on the floor with a bar that fills in the holder's color (orange ring = contested). Hidden while it rests after a capture.
+function drawPoint(ctx, state, sx, sy, size, now) {
+  const pt = state.point;
+  if (!pt || pt.wait > 0) return;
+  const x = sx(pt.x), y = sy(pt.y), r = pt.r * size, owner = state.dragons[pt.owner], col = pt.n > 1 ? '#ff9a2e' : owner?.color ?? '#ffd24d';
+  ctx.save();
+  ctx.globalAlpha = 0.16 + 0.06 * Math.sin(now / 250);
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([r * 0.25, r * 0.15]);
+  ctx.lineDashOffset = -now / 40;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  if (pt.p > 0) {
+    ctx.setLineDash([]);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = owner?.color ?? '#ffd24d';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.8, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pt.p) / POINT_TICKS);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   const W = canvas.clientWidth, H = canvas.clientHeight;
   if (!W || !H) return;
@@ -346,6 +405,8 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   for (const w of seen) wallBlock(ctx, w, sx(w.x), sy(w.y), w.w * size, w.h * size, size, lip);
   updateFx(state, alpha, now);
   drawFx(ctx, sx, sy, size, 'under');                          // scorch marks on the walls
+  drawZone(ctx, state, sx, sy, size, W, H, now);
+  drawPoint(ctx, state, sx, sy, size, now);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

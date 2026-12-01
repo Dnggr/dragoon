@@ -1,6 +1,6 @@
 // Boot, screen switching and the practice game loop.
-import { createState, addDragon, spawnPickup, step, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
-import { LEVELS, newBot, botInput, botSkill } from './shared/bot.js';
+import { createState, addDragon, spawnPickup, step, startZone, startObjective, inZone, inNext, zoneFrac, capOf, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
+import { newBot, botInput, botSkill } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
@@ -9,11 +9,15 @@ import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 
 const ME = 'me';
-// Same pickup density as the old 80 x 60 map (30 orbs and 120 shards there), scaled to the map area.
-const PRACTICE_ORBS = Math.round(MAP.w * MAP.h / 160);
+// Shards keep the density of the old 80 x 60 map (120 there), scaled to the map area. Orbs are a QUARTER of that density (Session 17 option A: with
+// 188 orbs every module cap was full within a minute, now modules come mostly from kills and the control point). With a zone both quotas shrink with
+// the next safe circle (zoneFrac).
+const PRACTICE_ORBS = Math.round(MAP.w * MAP.h / 640);
 const PRACTICE_SHARDS = Math.round(MAP.w * MAP.h / 40);
-const BOT_NAMES = ['Cog', 'Rivet', 'Gear', 'Piston', 'Bolt'];
-const BOT_COLORS = ['#4da3ff', '#7be26b', '#ffb33d', '#c57bff', '#ff6bd0'];
+const LEVEL_IDS = ['easy', 'medium', 'hard'];
+const MAX_PER_LEVEL = 8, MAX_BOTS = 12;
+const BOT_NAMES = ['Cog', 'Rivet', 'Gear', 'Piston', 'Bolt', 'Cam', 'Axle', 'Valve', 'Shaft', 'Lever', 'Pulley', 'Spring'];
+const BOT_COLORS = ['#4da3ff', '#7be26b', '#ffb33d', '#c57bff', '#ff6bd0', '#5af0e0', '#e0e05a', '#9a8cff', '#f0a0c8', '#8affc0', '#c0c0c0', '#d0a060'];
 const BOT_RESPAWN = 100;       // ticks (5 s) a dead bot waits before it comes back
 const $ = (id) => document.getElementById(id);
 // The skill on E: name, HUD color and tooltip. Every number comes from sim.js, so a retune shows up here by itself.
@@ -74,6 +78,34 @@ $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.check
 $('btn-settings').addEventListener('click', openSettings);
 $('btn-back').addEventListener('click', () => show('menu'));
 
+// ---- bots menu: how many bots of each level (0 to 8 each, 12 in all), saved with the other settings ----
+// Whatever is saved or typed becomes whole numbers inside those limits. The level you just edited keeps its number, the others are trimmed in order.
+function cleanBots(b, first) {
+  const out = {};
+  let left = MAX_BOTS;
+  for (const l of new Set([first, ...LEVEL_IDS])) {
+    if (!l) continue;
+    out[l] = Math.max(0, Math.min(MAX_PER_LEVEL, left, Math.floor(Number(b?.[l])) || 0));
+    left -= out[l];
+  }
+  return out;
+}
+function showBots() {
+  const n = cleanBots(settings.bots);
+  for (const l of LEVEL_IDS) $(`bots-${l}`).value = n[l];
+  $('bots-total').textContent = `${LEVEL_IDS.reduce((a, l) => a + n[l], 0)} / ${MAX_BOTS} bots`;
+}
+for (const l of LEVEL_IDS) {
+  $(`bots-${l}`).addEventListener('change', () => {
+    settings.bots = cleanBots(Object.fromEntries(LEVEL_IDS.map((k) => [k, $(`bots-${k}`).value])), l);
+    saveSettings(settings);
+    showBots();
+  });
+}
+$('set-battle').checked = settings.battle;
+$('set-battle').addEventListener('change', (e) => { settings.battle = e.target.checked; saveSettings(settings); });
+showBots();
+
 // ---- practice game ----
 function spawnMe() {
   addDragon(state, ME, settings.name, settings.color, myLook(), mySkill());
@@ -91,10 +123,13 @@ function spawnBot(b, i) {
   b.wait = 0;
 }
 
-// level = 'easy' | 'medium' | 'hard' for a game with bots, nothing for solo practice.
-function startPractice(level) {
+// The bots come from the menu (any mix of levels, all zeros = solo). With `battle` on, the zone starts first (spawns need it) and then the
+// control point is placed inside the next safe circle.
+function startPractice() {
   state = createState(MAP.w, MAP.h, MAP.walls);
-  bots = level ? Array.from({ length: LEVELS[level].count }, (_, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 })) : [];
+  if (settings.battle) { startZone(state); startObjective(state); }
+  const counts = cleanBots(settings.bots);
+  bots = LEVEL_IDS.flatMap((level) => Array(counts[level]).fill(level)).map((level, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 }));
   clearFx();
   $('feed').replaceChildren();
   standingKey = '';
@@ -124,9 +159,10 @@ function aimInput(me) {
 }
 
 function tick() {
-  const shards = state.pickups.filter((p) => p.type === 'frag').length;
-  for (let i = PRACTICE_SHARDS - shards; i > 0; i--) spawnPickup(state, 'frag');
-  for (let i = PRACTICE_ORBS - (state.pickups.length - shards); i > 0; i--) spawnPickup(state);
+  const f = zoneFrac(state), live = state.pickups.filter((p) => inNext(state, p.x, p.y));   // with a zone only the loot inside the next safe circle counts
+  const shards = live.filter((p) => p.type === 'frag').length;
+  for (let i = Math.round(PRACTICE_SHARDS * f) - shards; i > 0; i--) spawnPickup(state, 'frag');
+  for (let i = Math.round(PRACTICE_ORBS * f) - (live.length - shards); i > 0; i--) spawnPickup(state);
   const inputs = { [ME]: { angle: input.angle(), ...aimInput(state.dragons[ME]), fire: input.firing(), cast: input.casting(), skill: input.skilling() } };
   bots.forEach((b, i) => {       // a dead bot comes back after BOT_RESPAWN ticks
     const d = state.dragons[b.id];
@@ -135,40 +171,47 @@ function tick() {
   });
   step(state, inputs);
   addEvents(state.events);
-  state.events.filter((e) => e.t === 'kill').forEach(killLine);
+  state.events.forEach(feedEvent);
   if (!state.dragons[ME].alive) {
     dead = true;
     $('dead').hidden = false;
   }
 }
 
-// Kill banner: one line per kill at the top, "Cog killed Rivet" in the dragons' colors (no killer = "Rivet died"), gone after 5 s
-// (CSS fade, the line removes itself). A kill you are part of gets a frame. Names go in as text, never as HTML.
+// Banner lines at the top: "Cog killed Rivet" in the dragons' colors (no killer = "Rivet died"), "Rivet captured the point", and notes about the
+// zone and the point. Each fades after 5 s (CSS, the line removes itself). A line you are part of gets a frame. Names go in as text, never as HTML.
 const FEED_MAX = 5;
-function killLine(e) {
+function feedLine(parts, cls) {
   const feed = $('feed'), line = document.createElement('div');
-  const name = (text, color) => Object.assign(document.createElement('b'), { textContent: text, style: `color:${color}` });
-  line.append(...(e.k ? [name(e.k, e.kc), ' killed ', name(e.v, e.vc)] : [name(e.v, e.vc), ' died']));
-  line.className = e.kid === ME || e.vid === ME ? 'kill mine' : 'kill';
+  line.append(...parts);
+  line.className = cls;
   line.addEventListener('animationend', () => line.remove());
   feed.append(line);
   while (feed.children.length > FEED_MAX) feed.firstChild.remove();
+}
+const name = (text, color) => Object.assign(document.createElement('b'), { textContent: text, style: `color:${color}` });
+function feedEvent(e) {
+  if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), ' killed ', name(e.v, e.vc)] : [name(e.v, e.vc), ' died'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
+  else if (e.t === 'capture') feedLine([name(e.k, e.c), ' captured the point'], e.id === ME ? 'kill mine' : 'kill');
+  else if (e.t === 'zone') feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note');
+  else if (e.t === 'point') feedLine(['The control point moved'], 'kill note');
 }
 
 // Standing: every dragon in the game ranked by kills (then fewer deaths, then more shards), you highlighted. Rebuilt only when
 // the text changes. Hidden while you play alone. s.score keeps the numbers when a bot respawns.
 let standingKey = '';
+const STANDING_ROWS = 8;
 function standing() {
   const rows = Object.entries(state.dragons).map(([id, d]) => ({ id, d, ...{ kills: 0, deaths: 0 }, ...state.score[id] }))
     .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.d.frags - a.d.frags);
   const key = JSON.stringify(rows.map((r) => [r.id, r.kills, r.deaths, r.d.alive]));
   if (key === standingKey) return;
   standingKey = key;
-  const el = $('standing');
+  const el = $('standing'), top = rows.slice(0, STANDING_ROWS), mine = rows.find((r) => r.id === ME);   // with many bots only the top rows show, you are always in
   el.hidden = rows.length < 2;
-  el.replaceChildren(...rows.map((r, i) => {
+  el.replaceChildren(...(!mine || top.includes(mine) ? top : [...top.slice(0, STANDING_ROWS - 1), mine]).map((r) => {
     const row = document.createElement('div');
-    const label = Object.assign(document.createElement('span'), { textContent: `${i + 1}. ${r.d.name}`, style: `color:${r.d.color}` });
+    const label = Object.assign(document.createElement('span'), { textContent: `${rows.indexOf(r) + 1}. ${r.d.name}`, style: `color:${r.d.color}` });
     const kd = Object.assign(document.createElement('span'), { textContent: `${r.kills} / ${r.deaths}` });
     row.className = `${r.id === ME ? 'me ' : ''}${r.d.alive ? '' : 'out'}`;
     row.append(label, kd);
@@ -208,6 +251,21 @@ function weaponBar(me) {
   set('missile', `x${st.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${secs(me.mcd)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
 }
 
+// The pill at the top: the zone (phase, time to the next step, storm damage) and the control point (who holds it, how full, contested).
+// The game gets a red pulse (.in-storm) while your head is outside the safe circle.
+const mmss = (ticks) => { const s = Math.ceil(ticks * TICK_MS / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function zoneBar(me) {
+  const z = state.zone, pt = state.point, parts = [];
+  if (z) {
+    const n = `${Math.min(z.phase + 1, ZONE_PHASES.length)}/${ZONE_PHASES.length}`;
+    parts.push(z.stage === 'wait' ? `Zone ${n}: closes in ${mmss(z.t)}` : z.stage === 'shrink' ? `Zone ${n}: CLOSING ${mmss(z.t)}, storm ${z.dps}/s` : `Last zone, new round in ${mmss(z.t)}`);
+  }
+  if (pt) parts.push(pt.wait > 0 ? 'Point: captured, moving soon' : `Point: ${pt.owner ? `${state.dragons[pt.owner]?.name ?? '?'} ${Math.round((100 * pt.p) / POINT_TICKS)}%` : 'free'}${pt.n > 1 ? ' (contested)' : ''}`);
+  $('zone').hidden = !parts.length;
+  $('zone').textContent = parts.join('   |   ');
+  $('game').classList.toggle('in-storm', me.alive && !inZone(state, me.body[0].x, me.body[0].y) && !!z?.dps);
+}
+
 function frame(now) {
   acc += Math.min(now - last, 250);   // cap so a background tab does not fast-forward
   last = now;
@@ -218,17 +276,18 @@ function frame(now) {
   const hpFrac = me.alive ? Math.max(0, me.body[0].hp / me.body[0].max) : 0;
   $('hud').style.setProperty('--hp', `${Math.round(hpFrac * 100)}%`);
   $('hud').style.setProperty('--hpc', hpFrac > 0.5 ? '#5be08a' : hpFrac > 0.25 ? '#ffd24a' : '#ff5a4a');
-  const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP'].filter(Boolean).join(' ') : '';
+  const storm = me.alive && state.zone?.dps && !inZone(state, me.body[0].x, me.body[0].y);
+  const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean).join(' ') : '';
   $('hud').textContent = me.alive
-    ? `HP ${Math.ceil(me.body[0].hp)}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}${flags ? `   ${flags}` : ''}`
+    ? `HP ${Math.ceil(me.body[0].hp)}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}${flags ? `   ${flags}` : ''}\nModule cap at level ${me.level}: gun ${capOf('gun', me.level)}  rapid ${capOf('rapid', me.level)}  pod ${capOf('missile', me.level)}  shield ${capOf('shield', me.level)}`
     : 'Dead';
   weaponBar(me);
+  zoneBar(me);
   standing();
   raf = requestAnimationFrame(frame);
 }
 
-$('btn-practice').addEventListener('click', () => startPractice());
-document.querySelectorAll('.btn-bots').forEach((el) => el.addEventListener('click', () => startPractice(el.dataset.level)));
+$('btn-practice').addEventListener('click', startPractice);
 $('btn-respawn').addEventListener('click', spawnMe);
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);
