@@ -1,3 +1,4 @@
+const S = 2;
 const W = 200;
 const H = 150;
 
@@ -28,9 +29,9 @@ for (const gx of [20, 40, 60, 80]) {
 }
 
 const unique = (list) => [...new Map(list.map((r) => [r.join(), r])).values()];
-const walls = unique([...big, ...pillars]).map(([x, y, w, h]) => ({ x, y, w, h }));
+const walls = unique([...big, ...pillars]).map(([x, y, w, h]) => ({ x: x * S, y: y * S, w: w * S, h: h * S }));
 
-export const MAP = { w: W, h: H, walls };
+export const MAP = { w: W * S, h: H * S, walls };
 
 export const ZONES = [
   { x: 100, y: 75, r: 55, color: '#7a5cff' },
@@ -38,6 +39,6 @@ export const ZONES = [
   { x: 170, y: 25, r: 65, color: '#2fb8ff' },
   { x: 30, y: 125, r: 65, color: '#34d27b' },
   { x: 170, y: 125, r: 65, color: '#ffb02e' },
-];
+].map((z) => ({ ...z, x: z.x * S, y: z.y * S, r: z.r * S }));
 
-export const EMBLEM = { x: 100, y: 75, size: 22 };
+export const EMBLEM = { x: 100 * S, y: 75 * S, size: 22 * S };

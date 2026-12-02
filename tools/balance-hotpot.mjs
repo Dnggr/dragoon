@@ -1,7 +1,7 @@
 import { createState, addDragon, startZone, startObjective, step, ranking } from '../public/shared/sim.js';
 import { MAP } from '../public/shared/map.js';
 import { topUp } from '../public/shared/loot.js';
-import { newBot, botInput, botSkill, BOT_NAMES, BOT_COLORS } from '../public/shared/bot.js';
+import { newBot, botInput, BOT_NAMES, BOT_COLORS } from '../public/shared/bot.js';
 
 const HUMANS = Number(process.env.HUMANS) || 1;
 const STAND_IN = process.env.LEVEL || 'hard';
@@ -19,15 +19,15 @@ function playRound() {
   startObjective(s);
   topUp(s);
   const crew = [];
-  for (let i = 0; i < HUMANS; i++) crew.push({ id: `h${i}`, name: `Human${i}`, color: '#ffffff', level: STAND_IN, kind: `human-${STAND_IN}`, skill: botSkill(STAND_IN), wait: 0 });
+  for (let i = 0; i < HUMANS; i++) crew.push({ id: `h${i}`, name: `Human${i}`, color: '#ffffff', level: STAND_IN, kind: `human-${STAND_IN}`, wait: 0 });
   const bots = Math.max(0, POT - HUMANS);
   for (let slot = 0; slot < bots; slot++) {
     const level = BOT_LEVEL[slot % 3];
-    crew.push({ id: `bot${slot}`, name: BOT_NAMES[slot], color: BOT_COLORS[slot], level, kind: `bot-${level}`, skill: botSkill(level), wait: 0, bot: level });
+    crew.push({ id: `bot${slot}`, name: BOT_NAMES[slot], color: BOT_COLORS[slot], level, kind: `bot-${level}`, wait: 0, bot: level });
   }
   for (const c of crew) {
     c.ai = newBot(c.level);
-    const d = addDragon(s, c.id, c.name, c.color, undefined, c.skill);
+    const d = addDragon(s, c.id, c.name, c.color);
     if (d && c.bot) d.bot = c.bot;
   }
   const captures = {};
@@ -39,7 +39,7 @@ function playRound() {
     for (const c of crew) {
       const d = s.dragons[c.id];
       if (!d || (!d.alive && ++c.wait > RESPAWN)) {
-        const nd = addDragon(s, c.id, c.name, c.color, undefined, c.skill);
+        const nd = addDragon(s, c.id, c.name, c.color);
         if (nd) { if (c.bot) nd.bot = c.bot; c.wait = 0; }
       }
       if (s.dragons[c.id]?.alive) inputs[c.id] = botInput(s, c.id, c.ai);

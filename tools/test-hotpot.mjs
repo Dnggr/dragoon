@@ -11,7 +11,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const mk = (n = 2) => {
     const s = createState(MAP.w, MAP.h, MAP.walls);
     startZone(s); startObjective(s);
-    for (let i = 0; i < n; i++) addDragon(s, `d${i}`, `D${i}`, '#ff0000', undefined, 'repair');
+    for (let i = 0; i < n; i++) addDragon(s, `d${i}`, `D${i}`, '#ff0000').equip = 'repair';
     return s;
   };
   const s = mk(3);
@@ -38,7 +38,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(s.round === 2 && s.zone.phase === 0 && s.zone.stage === 'wait' && s.zone.r > 100, 'new round: round 2, the zone is back at full size');
   ok(Object.keys(s.score).length === 0 && s.pickups.length === 0 && s.bullets.length === 0 && s.mines.length === 0, 'new round: score, loot, bullets and mines are wiped');
   ok(['d0', 'd1', 'd2'].every((id) => s.dragons[id]?.alive && s.dragons[id].level === 0 && s.dragons[id].frags === 0 && s.dragons[id].body.length === 5), 'new round: every dragon (the dead one too) is back as a fresh level 0 dragon');
-  ok(s.dragons.d2.bot === 'hard' && s.dragons.d1.name === 'D1' && s.dragons.d1.equip === 'repair', 'new round: bot level, name and skill kept');
+  ok(s.dragons.d2.bot === 'hard' && s.dragons.d1.name === 'D1' && s.dragons.d1.equip === null, 'new round: bot level and name kept, skills are gone (win them again at the point)');
   ok(s.events.some((e) => e.t === 'zone' && e.reset), 'new round: zone reset event');
   ok(s.point && s.point.owner === null, 'new round: the control point starts over');
 

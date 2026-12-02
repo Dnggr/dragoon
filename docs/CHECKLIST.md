@@ -4,6 +4,13 @@ Legend: `[x]` done, `[ ]` todo. Do not start a phase without the user saying "go
 
 ## Phases
 
+### Session 23: 8-10 min rounds, skills from the control point, x4 map, round minimap (awaiting playtest)
+- [x] Rounds last 8:20 of play (6 zone phases, 45 s hold), was about 5 min (`ZONE_PHASES`, `ZONE_HOLD` in `sim.js`)
+- [x] Skills are situational: spawn with none, a point capture gives a random one (never the same twice in a row), lost on death / new round. Settings skill picker removed
+- [x] Map x4 area: 400 x 300 (layout scaled x2 per side, `S` in `map.js`)
+- [x] Minimap is a circle: radar centred on your dragon, arrows on the rim for an off-radar point / next circle
+- [ ] User: playtest. Open: early minutes are quiet on the big map with 8 dragons; the first snapshot on join is about 100 KB (4x the pickups)
+
 ### Session 22: no comments, multiplayer review, phone + long Hotpot checks (awaiting the deploy)
 - [x] All comments removed from every `.js`, `.mjs`, `.css` file (AST / stylesheet checked identical). Not touched: `render.yaml`, `.env.example`, `.gitignore`, the docs. The two `ponytail:` markers moved to AI_ACTIVITY Session 22
 - [x] Multiplayer review, fixed: a throwing room tick no longer kills the server (`guarded` in `server.js`), a late joiner gets the current score at once, a bot that leaves takes its score, the client snapshot queue is bounded for hidden tabs (`QUEUE_MAX` in `net.js`)

@@ -337,3 +337,12 @@ Testing done: test-modules, test-net (hidden tab), test-hotpot (late score, bot 
 NOT tested: the deploy, a real phone, real latency, a real human in the pot.
 Question: are 2 Hard bots in a pot of 8 too strong for a first-time player? One constant to change: `BOT_LEVEL` in `server.js`.
 Next: you deploy, play on a phone, tell me what feels off.
+
+## 2026-12-02: Session 23 (round length, situational skills, x4 map, round minimap)
+User asked: make the game last 8-10 min; skills situational: the player gets a random skill when capturing the point; map x4 bigger; minimap a circle.
+My reading: "x4 bigger" = x4 the AREA (400 x 300, every wall scaled x2 per side), not x4 per side (x16 area, far too empty for 8-12 dragons). Round minimap = a radar centred on your dragon (a 4:3 map squeezed whole into a small circle would be tiny), with rim arrows for the point and the next circle when they are off it.
+Rules picked: a capture never hands you the skill you already hold; the skill is lost on death and on a new round; bots get skills the same way (no more per-level lists).
+Changed: `public/shared/sim.js` (`ZONE_PHASES` 6 phases, `ZONE_HOLD` 45 s, `grantSkill`, `equip: null`, `addDragon` without `equip`), `public/shared/map.js` (`S` = 2), `public/shared/snap.js` (skill in the dragon pack), `public/net.js`, `public/minimap.js` (rewritten as a radar), `public/main.js` (HUD "No skill", feed "captured the point and got X", picker gone), `public/settings.js`, `public/index.html`, `public/shared/bot.js` (`botSkill`, `skills` gone), `server/server.js` (no skill in the profile), tests and tools, docs.
+Testing done: `npm test`: all module, net and hotpot checks pass apart from the old Hard-duel flake (measured: 17 of 60 duels end in a wall death without a killer on the OLD code, 15 of 60 now). New checks: no skill at spawn, E does nothing without one, 40 captures in a row each give a different random skill and all 5 show up. Full 12-bot round sim: ends at 8:20, deaths per minute 1 2 3 2 6 15 18 22, 7 captures, slowest tick 5.6 ms. First snapshot test limit raised 40 KB -> 120 KB (99 KB measured, same pickup density on 4x the area).
+NOT tested: the round minimap and HUD by eye in a browser, a human playtest, bandwidth in a full Hotpot on the bigger map.
+Known: the first 3 minutes are quiet on the big map with 8 dragons; Easy bots almost never have a skill.

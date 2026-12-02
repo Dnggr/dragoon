@@ -55,11 +55,11 @@ export function createBuffer(onEvents) {
   }
 
   function dragon(id, da, db) {
-    const who = roster[id] ?? { name: '?', color: '#8a93a6', look: DEFAULT_LOOK, skill: 'boost' };
-    if (!da.alive) return { ...da, name: who.name, color: who.color, look: who.look, equip: who.skill };
+    const who = roster[id] ?? { name: '?', color: '#8a93a6', look: DEFAULT_LOOK };
+    if (!da.alive) return { ...da, name: who.name, color: who.color, look: who.look, equip: null };
     const jump = db?.alive && Math.hypot(db.body[0].x - da.body[0].x, db.body[0].y - da.body[0].y) > TELEPORT;
     const body = da.body.map((a, i) => { const b = !jump && db?.alive ? db.body[i] : null; return { ...a, x: b ? b.x : a.x, y: b ? b.y : a.y }; });
-    return { ...da, body, name: who.name, color: who.color, look: who.look, equip: who.skill, grind: false };
+    return { ...da, body, name: who.name, color: who.color, look: who.look, grind: false };
   }
 
   return {

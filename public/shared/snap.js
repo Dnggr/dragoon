@@ -1,3 +1,5 @@
+import { SKILLS } from './sim.js';
+
 export const MAX_BLOCKS = 64;
 export const MAX_BULLETS = 300;
 export const MAX_EVENTS = 120;
@@ -12,7 +14,7 @@ const pack = {
   block: (b) => (b.ta === undefined ? [r2(b.x), r2(b.y), r1(b.hp), b.max, BLOCK_TYPES.indexOf(b.type)] : [r2(b.x), r2(b.y), r1(b.hp), b.max, BLOCK_TYPES.indexOf(b.type), r2(b.ta)]),
   dragon: (d) => (d.alive
     ? [d.id, 1, r2(d.angle), r2(d.aim), r2(d.aimWant), d.pt ? r2(d.pt.x) : null, d.pt ? r2(d.pt.y) : null, d.frags, d.level, r1(d.shield), d.sdelay, d.scd, d.boost, d.breath, d.heal, d.burn, d.emp, d.mcd, r1(d.reload),
-      d.body.slice(0, MAX_BLOCKS).map(pack.block)]
+      d.body.slice(0, MAX_BLOCKS).map(pack.block), SKILLS.indexOf(d.equip)]
     : [d.id, 0]),
   bullet: (b) => [b.id, r2(b.x), r2(b.y), r3(b.vx), r3(b.vy), BULLET_KINDS.indexOf(b.kind), b.owner, b.ttl],
   mine: (m) => [r2(m.x), r2(m.y), m.owner],
@@ -39,8 +41,8 @@ export function encode(s, { adds, gone, events, score }) {
 
 const unpack = {
   block: ([x, y, hp, max, type, ta]) => ({ x, y, px: x, py: y, hp, max, type: BLOCK_TYPES[type], ...(ta === undefined ? {} : { ta }) }),
-  dragon: ([id, alive, angle, aim, aimWant, ptx, pty, frags, level, shield, sdelay, scd, boost, breath, heal, burn, emp, mcd, reload, body]) => (alive
-    ? { id, alive: true, angle, aim, aimWant, pt: ptx === null ? null : { x: ptx, y: pty }, frags, level, shield, sdelay, scd, boost, breath, heal, burn, emp, mcd, reload, body: body.map(unpack.block) }
+  dragon: ([id, alive, angle, aim, aimWant, ptx, pty, frags, level, shield, sdelay, scd, boost, breath, heal, burn, emp, mcd, reload, body, skill]) => (alive
+    ? { id, alive: true, angle, aim, aimWant, pt: ptx === null ? null : { x: ptx, y: pty }, frags, level, shield, sdelay, scd, boost, breath, heal, burn, emp, mcd, reload, body: body.map(unpack.block), equip: SKILLS[skill] ?? null }
     : { id, alive: false, body: [] }),
   bullet: ([id, x, y, vx, vy, kind, owner, ttl]) => ({ id, x, y, vx, vy, kind: BULLET_KINDS[kind], owner, ttl }),
   pickup: ([id, x, y, type, color]) => ({ id, x, y, type: PICKUP_TYPES[type], color }),

@@ -1,5 +1,5 @@
-import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
-import { newBot, botInput, botSkill, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
+import { newBot, botInput, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
@@ -37,7 +37,6 @@ function show(name) {
 }
 
 const LOOK_KINDS = ['skin', 'gun', 'bullet', 'missile'];
-const mySkill = () => (SKILLS.includes(settings.skill) ? settings.skill : 'boost');
 const myLook = () => cleanLook(settings);
 const preview = () => { if (!screens.settings.hidden) drawLookPreview($('look-preview'), myLook(), settings.color); };
 onSpriteLoad(preview);
@@ -52,13 +51,9 @@ function openSettings() {
     el.replaceChildren(...itemsOf(kind).map((i) => new Option(i.name, i.id)));
     el.value = look[kind];
   }
-  const sk = $('set-skill');
-  sk.replaceChildren(...SKILLS.map((id) => new Option(SKILL_UI[id].name, id)));
-  sk.value = mySkill();
   show('settings');
   preview();
 }
-$('set-skill').addEventListener('change', (e) => { settings.skill = e.target.value; saveSettings(settings); });
 for (const kind of LOOK_KINDS) {
   $(`set-${kind}`).addEventListener('change', (e) => { settings[kind] = e.target.value; saveSettings(settings); preview(); });
 }
@@ -98,7 +93,7 @@ $('set-battle').addEventListener('change', (e) => { settings.battle = e.target.c
 showBots();
 
 function spawnMe() {
-  addDragon(state, ME, settings.name, settings.color, myLook(), mySkill());
+  addDragon(state, ME, settings.name, settings.color, myLook());
   input.reset();
   dead = false;
   $('dead').hidden = true;
@@ -106,8 +101,7 @@ function spawnMe() {
 
 function spawnBot(b, i) {
   b.look ??= randomLook();
-  b.skill ??= botSkill(b.level);
-  const d = addDragon(state, b.id, BOT_NAMES[i], BOT_COLORS[i], b.look, b.skill);
+  const d = addDragon(state, b.id, BOT_NAMES[i], BOT_COLORS[i], b.look);
   if (!d) return;
   d.bot = b.level;
   b.wait = 0;
@@ -185,7 +179,7 @@ function feedLine(parts, cls) {
 const name = (text, color) => Object.assign(document.createElement('b'), { textContent: text, style: `color:${color}` });
 function feedEvent(e) {
   if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), ' killed ', name(e.v, e.vc)] : [name(e.v, e.vc), ' died'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
-  else if (e.t === 'capture') feedLine([name(e.k, e.c), ' captured the point'], e.id === ME ? 'kill mine' : 'kill');
+  else if (e.t === 'capture') feedLine([name(e.k, e.c), ` captured the point${e.skill ? ` and got ${SKILL_UI[e.skill].name}` : ''}`], e.id === ME ? 'kill mine' : 'kill');
   else if (e.t === 'round') showRound(e);
   else if (e.t === 'zone') { if (e.reset) hideRound(); feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note'); }
   else if (e.t === 'point') feedLine(['The control point moved'], 'kill note');
@@ -242,16 +236,17 @@ function weaponBar(me) {
   set('shield', `${Math.ceil(me.shield)}/${st.shieldMax}`, !st.shieldMax ? 'no shield block' : me.sdelay > 0 && regen ? `head, refills in ${secs(me.sdelay)} s` : regen ? 'head, refilling' : 'head shield', st.shieldMax ? me.shield / st.shieldMax : 0);
   const core = hasCore(me);
   set('core', core ? 'online' : 'no core', core ? 'powers shield refill + skill' : 'no skill, no refill: next orb grows one', core ? 1 : 0);
-  const ui = SKILL_UI[me.equip], slot = $('w-skill'), idle = me.scd <= 0;
-  if (slot.dataset.skill !== me.equip) {
-    slot.dataset.skill = me.equip;
-    slot.title = `${ui.name} (E): ${ui.tip}. ${sec(SKILL_CD[me.equip])} s cooldown. Needs a core`;
-    slot.querySelector('img').src = `assets/icons/${me.equip}.svg`;
-    slot.style.setProperty('--c', ui.color);
+  const ui = SKILL_UI[me.equip], slot = $('w-skill'), idle = me.scd <= 0, key = me.equip ?? '';
+  if (slot.dataset.skill !== key) {
+    slot.dataset.skill = key;
+    slot.title = ui ? `${ui.name} (E): ${ui.tip}. ${sec(SKILL_CD[me.equip])} s cooldown. Needs a core. Capture the point again for a different one` : 'No skill yet: capture the control point to get a random skill (E)';
+    slot.querySelector('img').src = `assets/icons/${me.equip ?? 'core'}.svg`;
+    slot.style.setProperty('--c', ui ? ui.color : '#6b7388');
   }
   const run = me.boost > 0 ? ['boosting', me.boost] : me.breath > 0 ? ['breathing', me.breath] : me.heal > 0 ? ['repairing', me.heal] : null;
   const out = me.equip === 'mines' ? `, ${state.mines.filter((m) => m.owner === ME).length}/${MAX_MINES} out` : '';
-  set('skill', `${ui.name} (E)`, !core ? 'needs a core' : me.emp > 0 ? `EMP ${secs(me.emp)} s` : run ? `${run[0]} ${secs(run[1])} s` : idle ? `ready${out}` : `cooldown ${secs(me.scd)} s${out}`, !core || me.emp > 0 ? 0 : idle ? 1 : 1 - me.scd / SKILL_CD[me.equip]);
+  if (!ui) set('skill', 'No skill', 'capture the point for one', 0);
+  else set('skill', `${ui.name} (E)`, !core ? 'needs a core' : me.emp > 0 ? `EMP ${secs(me.emp)} s` : run ? `${run[0]} ${secs(run[1])} s` : idle ? `ready${out}` : `cooldown ${secs(me.scd)} s${out}`, !core || me.emp > 0 ? 0 : idle ? 1 : 1 - me.scd / SKILL_CD[me.equip]);
   const ready = me.mcd <= 0;
   set('missile', `x${st.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${secs(me.mcd)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
 }
@@ -304,7 +299,7 @@ let sender = 0;
 const WS_URL = serverUrl();
 const buf = createBuffer((events) => { addEvents(events); events.forEach(feedEvent); });
 const netMsg = (text) => { $('net-msg').textContent = text; };
-const profile = () => ({ name: settings.name, color: settings.color, look: myLook(), skill: mySkill() });
+const profile = () => ({ name: settings.name, color: settings.color, look: myLook() });
 
 function openRoom(first) {
   if (conn) return;

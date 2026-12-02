@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createState, addDragon, step, startZone, startObjective, SKILLS, TICK_MS } from '../public/shared/sim.js';
-import { newBot, botInput, botSkill, BOT_NAMES, BOT_COLORS } from '../public/shared/bot.js';
+import { createState, addDragon, step, startZone, startObjective, TICK_MS } from '../public/shared/sim.js';
+import { newBot, botInput, BOT_NAMES, BOT_COLORS } from '../public/shared/bot.js';
 import { MAP } from '../public/shared/map.js';
 import { topUp } from '../public/shared/loot.js';
 import { encode, packPickup } from '../public/shared/snap.js';
@@ -43,7 +43,7 @@ const botLook = () => Object.fromEntries(Object.entries(KINDS).map(([k, group]) 
 
 function profile(m) {
   const look = Object.fromEntries(Object.entries(DEFAULT_LOOK).map(([k, d]) => [k, matches(ID24, m.look?.[k]) ? m.look[k] : d]));
-  return { name: text(m.name, 12, 'Player'), color: matches(HEX, m.color) ? m.color : '#e8453c', look, skill: SKILLS.includes(m.skill) ? m.skill : 'boost' };
+  return { name: text(m.name, 12, 'Player'), color: matches(HEX, m.color) ? m.color : '#e8453c', look };
 }
 
 const cleanInput = (m) => ({ angle: num(m.angle, 10), aim: num(m.aim, 10), aimX: num(m.aimX, 1000), aimY: num(m.aimY, 1000), fire: m.fire === true, cast: m.cast === true, skill: m.skill === true });
@@ -88,7 +88,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     }
   }
   const lobby = (room) => broadcast(room, { t: 'lobby', room: room.code, host: room.host, started: !!room.state,
-    players: [...room.clients.values(), ...(room.bots ?? [])].map((c) => ({ id: c.id, name: c.name, color: c.color, look: c.look, skill: c.skill })) });
+    players: [...room.clients.values(), ...(room.bots ?? [])].map((c) => ({ id: c.id, name: c.name, color: c.color, look: c.look })) });
 
   function newCode() {
     for (;;) {
@@ -131,7 +131,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     }
     while (room.bots.length < want) {
       const slot = [...BOT_NAMES.keys()].find((i) => !room.bots.some((b) => b.slot === i)), level = BOT_LEVEL[slot % 3];
-      room.bots.push({ id: `bot${slot}`, slot, level, name: BOT_NAMES[slot], color: BOT_COLORS[slot], look: botLook(), skill: botSkill(level), ai: newBot(level), wait: 0 });
+      room.bots.push({ id: `bot${slot}`, slot, level, name: BOT_NAMES[slot], color: BOT_COLORS[slot], look: botLook(), ai: newBot(level), wait: 0 });
     }
   }
 
@@ -202,13 +202,13 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     const s = room.state, now = Date.now();
     for (const c of room.clients.values()) {
       if (!s.dragons[c.id]) c.spawn = true;
-      if (c.spawn && addDragon(s, c.id, c.name, c.color, c.look, c.skill)) c.spawn = false;
+      if (c.spawn && addDragon(s, c.id, c.name, c.color, c.look)) c.spawn = false;
     }
     const inputs = Object.fromEntries([...room.clients.values()].map((c) => [c.id, now - c.last > IDLE_MS ? IDLE : c.input]));
     for (const b of room.bots ?? []) {
       const d = s.dragons[b.id];
       if (!d || (!d.alive && ++b.wait > BOT_RESPAWN)) {
-        const nd = addDragon(s, b.id, b.name, b.color, b.look, b.skill);
+        const nd = addDragon(s, b.id, b.name, b.color, b.look);
         if (nd) { nd.bot = b.level; b.wait = 0; }
       }
       if (s.dragons[b.id]?.alive) inputs[b.id] = botInput(s, b.id, b.ai);

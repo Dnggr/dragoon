@@ -26,28 +26,45 @@ function buildLayer(state) {
   return c;
 }
 
+const RANGE = 110;
+
+function rim(ctx, cx, cy, R, a, color) {
+  ctx.save();
+  ctx.translate(cx + Math.cos(a) * (R - 7), cy + Math.sin(a) * (R - 7));
+  ctx.rotate(a);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(5, 0);
+  ctx.lineTo(-4, 4);
+  ctx.lineTo(-4, -4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawMinimap(ctx, W, H, state, me, head, view) {
   if (layerKey !== `${state.w}x${state.h}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}`; }
-  const mw = TOUCH ? Math.min(130, Math.max(84, W * 0.13)) : Math.min(240, Math.max(140, W * 0.18)), mh = mw * state.h / state.w;
-  const x = TOUCH ? (W - mw) / 2 : W - mw - MARGIN, y = H - mh - (TOUCH && H > W ? 150 : MARGIN);
-  const mx = (wx) => x + (wx / state.w) * mw, my = (wy) => y + (wy / state.h) * mh;
-
-  ctx.globalAlpha = 0.9;
-  ctx.drawImage(layer, x, y, mw, mh);
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#e8453c';
-  ctx.strokeRect(x, y, mw, mh);
+  const R = (TOUCH ? Math.min(130, Math.max(84, W * 0.13)) : Math.min(220, Math.max(130, W * 0.15))) / 2;
+  const cx = TOUCH ? W / 2 : W - R - MARGIN, cy = H - R - (TOUCH && H > W ? 150 : MARGIN);
+  const c = me?.alive ? head : { x: view.x + view.w / 2, y: view.y + view.h / 2 }, k = R / RANGE;
+  const mx = (wx) => cx + (wx - c.x) * k, my = (wy) => cy + (wy - c.y) * k;
+  const toward = (x, y) => Math.atan2(y - c.y, x - c.x);
+  const off = (x, y, r = 0) => Math.hypot(x - c.x, y - c.y) - r > RANGE;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x, y, mw, mh);
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.clip();
-  const z = state.zone, pt = state.point, k = mw / state.w;
+  ctx.fillStyle = '#05060a';
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+  ctx.globalAlpha = 0.9;
+  ctx.drawImage(layer, mx(0), my(0), state.w * k, state.h * k);
+  ctx.globalAlpha = 1;
+  const z = state.zone, pt = state.point;
   if (z) {
     ctx.fillStyle = 'rgba(255,40,70,0.35)';
     ctx.beginPath();
-    ctx.rect(x, y, mw, mh);
+    ctx.rect(cx - R, cy - R, R * 2, R * 2);
     ctx.arc(mx(z.x), my(z.y), z.r * k, 0, Math.PI * 2);
     ctx.fill('evenodd');
     ctx.lineWidth = 1.5;
@@ -62,18 +79,21 @@ export function drawMinimap(ctx, W, H, state, me, head, view) {
       ctx.stroke();
     }
   }
-  if (pt && pt.wait === 0) {
+  const ptColor = pt && (pt.n > 1 ? '#ff9a2e' : '#ffd24d');
+  if (pt && pt.wait === 0 && !off(pt.x, pt.y)) {
     ctx.lineWidth = 2;
-    ctx.strokeStyle = pt.n > 1 ? '#ff9a2e' : '#ffd24d';
+    ctx.strokeStyle = ptColor;
     ctx.beginPath();
     ctx.arc(mx(pt.x), my(pt.y), Math.max(3, pt.r * k), 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.lineWidth = 1;
   ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.strokeRect(mx(view.x), my(view.y), (view.w / state.w) * mw, (view.h / state.h) * mh);
+  ctx.strokeRect(mx(view.x), my(view.y), view.w * k, view.h * k);
+  if (z && z.stage !== 'hold' && z.stage !== 'over' && off(z.nx, z.ny, z.nr)) rim(ctx, cx, cy, R, toward(z.nx, z.ny), '#fff');
+  if (pt && pt.wait === 0 && off(pt.x, pt.y)) rim(ctx, cx, cy, R, toward(pt.x, pt.y), ptColor);
   if (me?.alive) {
-    ctx.translate(mx(head.x), my(head.y));
+    ctx.translate(cx, cy);
     ctx.rotate(me.angle);
     ctx.fillStyle = me.color;
     ctx.strokeStyle = '#fff';
@@ -87,4 +107,9 @@ export function drawMinimap(ctx, W, H, state, me, head, view) {
     ctx.stroke();
   }
   ctx.restore();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#e8453c';
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.stroke();
 }

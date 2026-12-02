@@ -1,9 +1,9 @@
 import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext } from './sim.js';
 
 export const LEVELS = {
-  easy:   { goal: false, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0, skills: ['boost', 'repair'], repairAt: 0.4 },
-  medium: { goal: true,  think: 4,  err: 0.2,  look: 5, sight: 20, grab: 20, burst: 0.8, lead: false, avoid: true,  smart: true,  parts: true,  armor: 0, armorRange: 0, skills: ['boost', 'repair', 'breath', 'mines'], repairAt: 0.5 },
-  hard:   { goal: true,  think: 1,  err: 0.05, look: 8, sight: 28, grab: 30, burst: 1,   lead: true,  avoid: true,  smart: true,  parts: true,  armor: 0.6, armorRange: 5, skills: ['boost', 'repair', 'breath', 'emp', 'mines'], repairAt: 0.6 },
+  easy:   { goal: false, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0, repairAt: 0.4 },
+  medium: { goal: true,  think: 4,  err: 0.2,  look: 5, sight: 20, grab: 20, burst: 0.8, lead: false, avoid: true,  smart: true,  parts: true,  armor: 0, armorRange: 0, repairAt: 0.5 },
+  hard:   { goal: true,  think: 1,  err: 0.05, look: 8, sight: 28, grab: 30, burst: 1,   lead: true,  avoid: true,  smart: true,  parts: true,  armor: 0.6, armorRange: 5, repairAt: 0.6 },
 };
 const DT = TICK_MS / 1000;
 const KEEP = WEAPONS.basic.range * 0.6;
@@ -13,8 +13,6 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const BOT_NAMES = ['Cog', 'Rivet', 'Gear', 'Piston', 'Bolt', 'Cam', 'Axle', 'Valve', 'Shaft', 'Lever', 'Pulley', 'Spring'];
 export const BOT_COLORS = ['#4da3ff', '#7be26b', '#ffb33d', '#c57bff', '#ff6bd0', '#5af0e0', '#e0e05a', '#9a8cff', '#f0a0c8', '#8affc0', '#c0c0c0', '#d0a060'];
-
-export const botSkill = (level) => LEVELS[level].skills[Math.floor(Math.random() * LEVELS[level].skills.length)];
 
 export function newBot(level) {
   return { cfg: LEVELS[level], t: 0, wander: rand(0, 6.28), side: Math.random() < 0.5 ? 1 : -1, hold: true, out: {} };

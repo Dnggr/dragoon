@@ -43,7 +43,7 @@ Camera follows your head and zooms out as the dragon grows (slither-style): view
 | Touch distance (any block to any block of another dragon) | 0.82 x sum of radii (`TOUCH`) = 0.74 for two heads at size 1 (a bit under touching, forgiving) |
 | Pickup collect range | 0.8 x dragon size |
 | Start length | 5 segments |
-| Map | 200 x 150 units (6.25x the old 80 x 60), rectangle (sketch), the border grinds like a wall. Data in `public/shared/map.js` |
+| Map | 400 x 300 units (Session 23: x4 the area of the old 200 x 150, every wall, pool and the emblem scaled x2 per side by `S` in `public/shared/map.js`), rectangle (sketch), the border grinds like a wall |
 | Walls | rectangles `{x, y, w, h}`. Collision box = the top face plus the front lip (`WALL_LIP` 0.7, below the face). The HEAD is pushed out (circle radius 0.6 x size), slides along the wall, moves at 60% speed (`GRIND_SLOW`) and loses 15 HP/s (`GRIND_DPS`, shield first) while pressed in, so a 150 HP head lasts 10 s pinned head-on. The border works the same. Body blocks are pushed out (radius 0.45 x size, no damage); bullets and missiles die on them. PROPOSED numbers. 50 walls, 8.7% of the area, at least 5 units between walls so a size x2 dragon fits |
 | Spawn | random spot, at least 6 from other dragons, clear of walls, and 15 units of open ground straight ahead (about 2.5 s) |
 
@@ -105,9 +105,9 @@ Below 10 blocks a dragon turns faster (up to +1.0 rad/s for a lone head) and its
 
 ## Zone and control point (built, Session 18, numbers PROPOSED, `ZONE_PHASES` / `POINT_*` in `sim.js`)
 - Zone (the PUBG blue zone): a safe circle covers the map at the start and shrinks in 5 phases. Each phase first shows the next circle (white ring) for a wait, then the edge closes onto it. Outside is the storm: a head outside takes damage per second, 2, 4, 7, 11, 16 for the phases (the closing circle's tier), the head shield soaks it, nobody gets a kill for it.
-- Timeline (seconds, wait + shrink): radius 85 (45 + 30), 55 (35 + 25), 32 (30 + 20), 18 (25 + 20), 9 (20 + 15), then the last circle holds 30 s, the round ends (results for 10 s, see Rounds and Hotpot) and a new round starts at full size. About 4.5 minutes to the last circle, about 5 minutes of play per round.
+- Timeline (Session 23, user request "8-10 min", seconds, wait + shrink): radius 170 (60 + 45), 110 (50 + 40), 64 (45 + 35), 36 (40 + 30), 18 (35 + 25), 10 (30 + 20), then the last circle holds 45 s, the round ends (results for 10 s) and a new round starts at full size. 6 phases, storm 2 / 4 / 7 / 11 / 16 / 20 per second. 8:20 of play per round (8:30 with results). Measured with 12 bots: 1 to 3 deaths a minute early on, 15 to 22 in minutes 5 to 8.
 - Dragons respawn and pickups spawn inside the NEXT circle. Pickup quotas scale with the circle's share of the map, so the last circle is not flooded.
-- Control point: one at a time, radius 5, placed on open ground inside the next circle. A head alone on it fills a bar in 5 s (someone else's progress drains first, 2 per tick), two or more heads freeze it, an empty point drains slowly. Captured: the holder gets 10 shards (one level) and 3 module orbs drop on the point (the holder sitting on it usually eats the first ones), the point rests 5 s, then jumps. A point left outside a new next circle jumps inside it.
+- Control point: one at a time, radius 5, placed on open ground inside the next circle. A head alone on it fills a bar in 5 s (someone else's progress drains first, 2 per tick), two or more heads freeze it, an empty point drains slowly. Captured: the holder gets 10 shards (one level), a RANDOM SKILL (see Skills) and 3 module orbs drop on the point (the holder sitting on it usually eats the first ones), the point rests 5 s, then jumps. A point left outside a new next circle jumps inside it.
 - Why it is built this way: with orbs thinned to a quarter and caps tied to level, the point is one of the few places to get a level and modules in bulk, so the fights happen there.
 
 ## Orbs (4 types from the sketch, retuned)
@@ -126,7 +126,7 @@ Why change the guns: with free aiming, "bullet 1" and "bullet 2" as two separate
 Length cap per dragon: TBD in play (every orb adds a block, so scatter can make long dragons fast).
 
 ## Skills (E key, cooldown based, no ammo, keeps fights long)
-Right click is the Missile (built early). Skills go on E, a dragon equips ONE skill (CONFIRMED, Session 15: was "max 2"), everyone has Wing Boost until the cards of Phase 7 exist. A skill needs a core (no core = no skill until a new one is grown) and starts its cooldown when cast. Until the cards of Phase 7 exist, the player picks the skill in Settings (it applies at spawn) and each bot gets a random one of its level.
+Right click is the Missile (built early). Skills go on E, a dragon holds ONE skill (CONFIRMED, Session 15). Situational skills (Session 23, user request, CONFIRMED): every dragon spawns WITHOUT a skill; capturing the control point gives a random skill, never the one you hold (so a second capture always swaps it), ready at once. It is lost on death and with a new round. The Settings picker and the per-level bot skill lists are gone; bots win skills at the point like players (Easy bots ignore the point, so they rarely have one). A skill needs a core (no core = no skill until a new one is grown) and starts its cooldown when cast.
 | Skill | Effect | Cooldown | First build |
 |---|---|---|---|
 | Homing Missile (starter) | Slow-turning homing missile, 10 damage each. Missile pickups add more per cast. | 6 s | yes |

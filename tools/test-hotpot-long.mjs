@@ -40,7 +40,7 @@ function join() {
   const h = { n: ++serial, name: `H${serial}`, level, ai: newBot(level), id: null, gone: false, hidden: false, deadFor: 0, bytes: 0, msgs: 0, biggest: 0, errors: [], rounds: new Map(), gaps: [], apart: 0 };
   h.buf = createBuffer((events) => { for (const e of events) if (e.t === 'round') h.rounds.set(e.n, e.win); });
   h.ws = new WebSocket(url);
-  h.ws.on('open', () => h.ws.send(JSON.stringify({ t: 'hotpot', name: h.name, color: '#a0b0c0', skill: ['boost', 'repair', 'breath', 'emp', 'mines'][serial % 5] })));
+  h.ws.on('open', () => h.ws.send(JSON.stringify({ t: 'hotpot', name: h.name, color: '#a0b0c0' })));
   h.ws.on('message', (raw) => {
     h.msgs++;
     h.bytes += raw.length;

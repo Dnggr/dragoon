@@ -1,14 +1,15 @@
 import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS } from '../public/shared/sim.js';
 import { MAP } from '../public/shared/map.js';
-import { LEVELS, newBot, botInput, botSkill } from '../public/shared/bot.js';
+import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+const equipped = (d, equip) => { if (d) d.equip = equip ?? 'boost'; return d; };
 
 function setup(types = [], id = 'a', equip, walls = []) {
   const s = createState(400, 400, walls);
-  const d = addDragon(s, id, id, '#f00', undefined, equip);
+  const d = equipped(addDragon(s, id, id, '#f00'), equip);
   d.angle = d.target = 0;
   const all = ['head', ...types];
   d.body = all.map((type, i) => {
@@ -36,7 +37,7 @@ const types = (d) => d.body.map((b) => b.type);
   const d = addDragon(s, 'a', 'A', '#f00', { skin: 'tiger' });
   ok(types(d).join() === 'head,plate,core,plate,plate', 'starter body is a head, a plate, the core, 2 plates (core mid-body)');
   ok(d.body[0].hp === HEAD_HP && d.body.filter((b) => b.type === 'plate').every((b) => b.hp === PLATE_HP && b.max === PLATE_HP) && d.body[2].hp === CORE_HP, 'head 150 HP, plates 70 HP, core 60 HP');
-  ok(hasCore(d) && powered(d) && d.boost === 0 && d.scd === 0 && d.equip === 'boost' && d.aimWant === d.aim, 'a fresh dragon has a core, Wing Boost equipped and ready, and its turret points where it wants');
+  ok(hasCore(d) && powered(d) && d.boost === 0 && d.scd === 0 && d.equip === null && d.aimWant === d.aim, 'a fresh dragon has a core, no skill yet, and its turret points where it wants');
   ok(PLATE_HP > SEG_HP, 'a plate is tougher than a module');
   const st = statsOf(d);
   ok(st.guns === 1 && st.rapid === 0 && st.missiles === 1 && st.shieldMax === 0, 'base kit: 1 barrel, 1 missile, no rapid, no shield');
@@ -84,7 +85,7 @@ const types = (d) => d.body.map((b) => b.type);
   ok(t2.d.level === 3 && capOf('gun', t2.d.level) === 2, '30 shards = level 3, gun cap 2');
 }
 
-const REAL = { w: 200, h: 150 };
+const REAL = { w: MAP.w, h: MAP.h };
 const fresh = (zone = true, point = false) => { const s = createState(REAL.w, REAL.h, []); if (zone) startZone(s); if (point) startObjective(s); return s; };
 {
   const s = fresh();
@@ -93,7 +94,7 @@ const fresh = (zone = true, point = false) => { const s = createState(REAL.w, RE
   ok(z.stage === 'wait' && z.nr === ZONE_PHASES[0].r && Math.hypot(z.nx - z.x, z.ny - z.y) + z.nr <= z.r + 1e-6, 'the first next circle is smaller and inside the current one');
   const seen = [];
   let nested = true, last = '';
-  for (let t = 0; t < 20 * 320; t++) {
+  for (let t = 0; t < 20 * 700; t++) {
     step(s);
     const c = s.zone;
     if (c.stage === 'wait' && Math.hypot(c.nx - c.x, c.ny - c.y) + c.nr > c.r + 1e-6 && c.nr < c.r) nested = false;
@@ -102,7 +103,8 @@ const fresh = (zone = true, point = false) => { const s = createState(REAL.w, RE
     if (s.events.some((e) => e.t === 'zone' && e.reset)) break;
   }
   ok(nested, 'every next circle lies inside the circle it comes from');
-  ok(seen.join(' ') === 'wait0 shrink0 wait1 shrink1 wait2 shrink2 wait3 shrink3 wait4 shrink4 hold5 over5 wait0', 'the zone walks through all 5 phases, holds the last circle, shows the results (Session 21), then a new round starts: ' + seen.join(' '));
+  const want = ZONE_PHASES.map((_, i) => `wait${i} shrink${i}`).join(' ') + ` hold${ZONE_PHASES.length} over${ZONE_PHASES.length} wait0`;
+  ok(seen.join(' ') === want, `the zone walks through all ${ZONE_PHASES.length} phases, holds the last circle, shows the results (Session 21), then a new round starts: ` + seen.join(' '));
   ok(s.zone.stage === 'wait' && s.zone.phase === 0 && s.zone.r > 100, 'after the hold the zone is back at full size');
 }
 {
@@ -135,7 +137,7 @@ const fresh = (zone = true, point = false) => { const s = createState(REAL.w, RE
 }
 {
   const s = fresh();
-  for (let t = 0; t < 20 * 80; t++) step(s);
+  for (let t = 0; t < 20 * 110; t++) step(s);
   const z = s.zone;
   let bad = 0, fail = 0;
   for (let i = 0; i < 100; i++) { const t2 = createState(REAL.w, REAL.h, []); t2.zone = structuredClone(z); const d = addDragon(t2, 'x', 'x', '#fff'); if (!d) fail++; else if (!inNext(t2, d.body[0].x, d.body[0].y)) bad++; }
@@ -224,10 +226,11 @@ const fresh = (zone = true, point = false) => { const s = createState(REAL.w, RE
 {
   const s = createState(MAP.w, MAP.h, MAP.walls);
   startZone(s); startObjective(s);
+  for (let t = 0; t < 20 * 240; t++) step(s);
   const bots = [];
   for (const [level, n] of [['easy', 4], ['medium', 4], ['hard', 4]]) for (let i = 0; i < n; i++) bots.push({ id: 'bot' + bots.length, level, ai: newBot(level), wait: 0 });
   let maxMs = 0, ticks = 0, deaths = 0, stormDeaths = 0, minAlive = 99;
-  const spawn = (b) => addDragon(s, b.id, b.id, '#fff', undefined, botSkill(b.level));
+  const spawn = (b) => addDragon(s, b.id, b.id, '#fff');
   bots.forEach(spawn);
   for (let t = 0; t < 20 * 180; t++) {
     const inputs = {};
@@ -237,7 +240,7 @@ const fresh = (zone = true, point = false) => { const s = createState(REAL.w, RE
     for (const e of s.events) if (e.t === 'death') { deaths++; if (!inZone(s, e.x, e.y)) stormDeaths++; }
     minAlive = Math.min(minAlive, Object.values(s.dragons).filter((d) => d.alive).length);
   }
-  console.log(`12 bots, 3 min: ${deaths} deaths (${stormDeaths} outside the circle), slowest tick ${maxMs.toFixed(1)} ms`);
+  console.log(`12 bots, minutes 4 to 7 of a round: ${deaths} deaths (${stormDeaths} outside the circle), slowest tick ${maxMs.toFixed(1)} ms`);
   ok(deaths > 10 && maxMs < 50, '12 mixed bots fight for 3 minutes inside the 50 ms tick budget (slowest ' + maxMs.toFixed(1) + ' ms)');
   ok(stormDeaths < deaths * 0.25, 'bots mostly stay out of the storm (' + stormDeaths + ' of ' + deaths + ' deaths outside the circle)');
 }
@@ -701,7 +704,7 @@ function pinned(list) {
   return () => list.forEach((d, k) => d.body.forEach((b, i) => { [b.x, b.y] = mem[k][i]; b.px = b.x; b.py = b.y; }));
 }
 function mkFoe(s, id, hx, types = ['head', 'plate', 'plate', 'plate'], hy = 200, equip) {
-  const f = addDragon(s, id, id, '#0f0', undefined, equip);
+  const f = equipped(addDragon(s, id, id, '#0f0'), equip);
   f.angle = f.target = f.aim = f.aimWant = 0;
   f.body = types.map((type, i) => {
     const hp = type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : type === 'core' ? CORE_HP : SEG_HP, x = hx - 0.8 * i;
@@ -714,8 +717,25 @@ const seen = (s, t) => s.events.filter((e) => e.t === t).length;
 {
   const s = createState(200, 150, []);
   ok(SKILLS.length === 5 && SKILLS.every((k) => k in SKILL_CD), 'five skills, each with a cooldown');
-  ok(SKILLS.every((k, i) => addDragon(s, `d${i}`, 'D', '#f00', undefined, k).equip === k), 'addDragon equips any of them');
-  ok(addDragon(s, 'x', 'X', '#f00', undefined, 'laser').equip === 'boost' && addDragon(s, 'y', 'Y', '#f00').equip === 'boost', 'an unknown or missing skill id becomes Wing Boost');
+  const d = addDragon(s, 'x', 'X', '#f00');
+  ok(d.equip === null, 'a dragon spawns without a skill');
+  step(s, { x: { skill: true } });
+  ok(d.scd === 0 && d.boost === 0 && !s.events.some((e) => ['boost', 'repair', 'emp', 'mine'].includes(e.t)), 'pressing E with no skill does nothing');
+}
+{
+  const s = createState(200, 150, []);
+  startObjective(s);
+  const d = addDragon(s, 'c', 'C', '#f00'), pt = s.point, got = new Set();
+  for (let n = 0; n < 40; n++) {
+    const before = d.equip;
+    let cap;
+    for (let t = 0; t < POINT_TICKS + 5 && !cap; t++) { Object.assign(d.body[0], { x: pt.x, y: pt.y }); step(s); cap = s.events.find((e) => e.t === 'capture'); }
+    if (!cap || !SKILLS.includes(d.equip) || d.equip === before || cap.skill !== d.equip || d.scd !== 0) { got.clear(); break; }
+    got.add(d.equip);
+    pt.wait = 1;
+    step(s);
+  }
+  ok(got.size === SKILLS.length, `capturing the point gives a random skill, never the one you already had, ready at once (saw ${[...got].join(', ')})`);
 }
 
 {
@@ -938,7 +958,7 @@ for (const wall of [true, false]) {
 {
   const press = (level, equip, { foe, hp = 1, grind = false } = {}) => {
     const s = createState(200, 150, []);
-    const me = addDragon(s, 'b', 'B', '#f00', undefined, equip);
+    const me = equipped(addDragon(s, 'b', 'B', '#f00'), equip);
     me.body.forEach((b, i) => { b.x = b.px = 100 - 0.8 * i; b.y = b.py = 100; });
     me.angle = me.target = me.aim = me.aimWant = 0;
     me.body[0].hp = me.body[0].max * hp;
@@ -963,10 +983,6 @@ for (const wall of [true, false]) {
   ok(press('hard', 'emp', { foe: { dx: 3, dy: 0, shield: 40 } }) && !press('hard', 'emp', { foe: { dx: 3, dy: 0, shield: 0 } }), 'emp: only at a SHIELDED target');
   ok(!press('hard', 'emp', { foe: { dx: 7, dy: 0, shield: 40 } }) && !press('hard', 'emp', { foe: { dx: 3, dy: 0, shield: 40, emp: 10 } }), `emp: not outside ${EMP_RADIUS} units, not on a target that already has one`);
   ok(press('hard', 'mines', { foe: { dx: -6, dy: 0 } }) && !press('hard', 'mines', { foe: { dx: 6, dy: 0 } }) && !press('hard', 'mines', { foe: { dx: -15, dy: 0 } }), 'mines: a close foe behind us (chased) yes, one in front or far away no');
-  const known = Object.entries(LEVELS).every(([l, c]) => c.skills.every((k) => SKILLS.includes(k)));
-  let off = 0;
-  for (const l of Object.keys(LEVELS)) for (let i = 0; i < 40; i++) if (!LEVELS[l].skills.includes(botSkill(l))) off++;
-  ok(known && off === 0 && LEVELS.easy.skills.length === 2 && LEVELS.hard.skills.length === 5, 'botSkill only hands out the skills a level knows (Easy 2, Medium 4, Hard all 5)');
 }
 {
   const counts = {};
@@ -974,7 +990,7 @@ for (const wall of [true, false]) {
     let casts = 0;
     for (let g = 0; g < 8; g++) {
       const s = createState(60, 45, []);
-      const a = addDragon(s, 'a', 'A', '#f00', undefined, equip), b = addDragon(s, 'b', 'B', '#0f0', undefined, equip === 'boost' ? 'repair' : 'boost');
+      const a = equipped(addDragon(s, 'a', 'A', '#f00'), equip), b = equipped(addDragon(s, 'b', 'B', '#0f0'), equip === 'boost' ? 'repair' : 'boost');
       if (!a || !b) { g--; continue; }
       b.shield = 120;
       const ba = newBot('hard'), bb = newBot('hard');
@@ -1115,7 +1131,7 @@ const killEv = (s) => s.events.find((e) => e.t === 'kill');
 }
 {
   const s = createState(60, 45, []);
-  const a = addDragon(s, 'bot0', 'Cog', '#4da3ff'), b = addDragon(s, 'bot1', 'Rivet', '#7be26b');
+  const a = equipped(addDragon(s, 'bot0', 'Cog', '#4da3ff')), b = equipped(addDragon(s, 'bot1', 'Rivet', '#7be26b'));
   a.bot = b.bot = 'hard';
   const ba = newBot('hard'), bb = newBot('hard');
   const kills = [];

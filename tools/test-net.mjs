@@ -23,7 +23,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(snap.bullets.length === s.bullets.length && snap.bullets.every((b) => b.id > 0), 'bullets round trip and have ids');
   ok(snap.adds.length === s.pickups.length && snap.gone.length === 0, 'the first snapshot adds every pickup');
   ok(snap.zone && snap.point, 'zone and point are sent');
-  ok(JSON.stringify(raw).length < 40000, `first snapshot ${JSON.stringify(raw).length} B`);
+  ok(JSON.stringify(raw).length < 120000, `first snapshot ${JSON.stringify(raw).length} B`);
   da.body[0].hp = 0;
   advance(room, {});
   const s2 = decode(JSON.parse(JSON.stringify(snapshotOf(room))));
@@ -107,7 +107,7 @@ await srv.close();
 {
   const fired = [];
   const buf = createBuffer((e) => fired.push(...e));
-  buf.setRoster([{ id: 'p1', name: 'Ann', color: '#ff0000', look: undefined, skill: 'boost' }]);
+  buf.setRoster([{ id: 'p1', name: 'Ann', color: '#ff0000', look: undefined }]);
   buf.reset([[7, 5, 5, 0, '#fff']]);
   const msg = (k, x, bx, extra = {}) => ({ t: 's', k, d: [['p1', 1, 0, 0, 0, null, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, [[x, 10, 150, 150, 0], [x - 0.8, 10, 70, 70, 1]]]],
     b: [[1, bx, 20, 0.6, 0, 0, 'p1', 20]], m: [], pa: [], pr: [], z: null, p: null, ev: [], ...extra });

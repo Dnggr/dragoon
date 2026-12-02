@@ -57,13 +57,14 @@ export const MINE_TTL = 600;
 export const MAX_MINES = 3;
 const secs = (n) => Math.round((n * 1000) / TICK_MS);
 export const ZONE_PHASES = [
-  { r: 85, wait: secs(45), shrink: secs(30), dps: 2 },
-  { r: 55, wait: secs(35), shrink: secs(25), dps: 4 },
-  { r: 32, wait: secs(30), shrink: secs(20), dps: 7 },
-  { r: 18, wait: secs(25), shrink: secs(20), dps: 11 },
-  { r: 9, wait: secs(20), shrink: secs(15), dps: 16 },
+  { r: 170, wait: secs(60), shrink: secs(45), dps: 2 },
+  { r: 110, wait: secs(50), shrink: secs(40), dps: 4 },
+  { r: 64, wait: secs(45), shrink: secs(35), dps: 7 },
+  { r: 36, wait: secs(40), shrink: secs(30), dps: 11 },
+  { r: 18, wait: secs(35), shrink: secs(25), dps: 16 },
+  { r: 10, wait: secs(30), shrink: secs(20), dps: 20 },
 ];
-export const ZONE_HOLD = secs(30);
+export const ZONE_HOLD = secs(45);
 export const ROUND_PAUSE = secs(10);
 export const POINT_R = 5;
 export const POINT_TICKS = 100;
@@ -179,7 +180,7 @@ export function createState(w = 80, h = 60, walls = []) {
   return { tick: 0, w, h, walls, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, events: [] };
 }
 
-export function addDragon(s, id, name, color, look, equip) {
+export function addDragon(s, id, name, color, look) {
   const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3), z = s.zone, c = z && { x: z.nx, y: z.ny, r: z.nr };
   const ahead = c ? [3, 6] : [3, 6, 9, 12, 15], safe = c ? Math.min(SAFE_SPAWN, c.r * 0.4) : SAFE_SPAWN;
   for (let tries = 0; tries < 200; tries++) {
@@ -196,7 +197,7 @@ export function addDragon(s, id, name, color, look, equip) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < safe));
     if (crowded) continue;
-    s.dragons[id] = { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: SKILLS.includes(equip) ? equip : 'boost', use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
+    s.dragons[id] = { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: null, use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
     return s.dragons[id];
   }
 }
@@ -332,7 +333,7 @@ function useSkill(s, id, d) {
   if (d.boost > 0) d.boost--;
   if (d.breath > 0) { d.breath--; flame(s, id, d); }
   if (d.heal > 0) { d.heal--; d.body[0].hp = Math.min(d.body[0].max, d.body[0].hp + REPAIR_HP / REPAIR_TICKS); }
-  if (!d.use || d.scd > 0) return;
+  if (!d.equip || !d.use || d.scd > 0) return;
   d.scd = SKILL_CD[d.equip];
   const h = d.body[0];
   if (d.equip === 'boost') { d.boost = BOOST_TICKS; s.events.push({ t: 'boost', x: h.x, y: h.y, a: d.angle, c: d.color }); }
@@ -449,7 +450,7 @@ export function newRound(s) {
   startZone(s);
   if (s.point) startObjective(s);
   for (const o of old) {
-    const d = addDragon(s, o.id, o.name, o.color, o.look, o.equip);
+    const d = addDragon(s, o.id, o.name, o.color, o.look);
     if (d && o.bot) d.bot = o.bot;
   }
   s.events.push({ t: 'zone', reset: true });
@@ -490,8 +491,15 @@ function tickPoint(s) {
   if (++pt.p < POINT_TICKS) return;
   for (let i = 0; i < POINT_SHARDS; i++) eatShard(s, d);
   for (let i = 0; i < POINT_ORBS; i++) { const [x, y] = inDisc(pt.x, pt.y, 2); s.pickups.push({ x, y, type: pick(TYPES), color: d.color }); }
-  s.events.push({ t: 'capture', x: pt.x, y: pt.y, c: d.color, id: d.id, k: d.name });
+  grantSkill(d);
+  s.events.push({ t: 'capture', x: pt.x, y: pt.y, c: d.color, id: d.id, k: d.name, skill: d.equip });
   Object.assign(pt, { owner: null, p: 0, n: 0, wait: POINT_PAUSE });
+}
+
+function grantSkill(d) {
+  d.equip = pick(SKILLS.filter((k) => k !== d.equip));
+  d.scd = 0;
+  d.boost = d.breath = d.heal = 0;
 }
 
 function status(d) {
