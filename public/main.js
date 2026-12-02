@@ -1,19 +1,16 @@
 // Boot, screen switching and the practice game loop.
-import { createState, addDragon, spawnPickup, step, startZone, startObjective, inZone, inNext, zoneFrac, capOf, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
 import { newBot, botInput, botSkill } from './shared/bot.js';
 import { MAP } from './shared/map.js';
+import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
 import { draw, resize, toWorld, drawLookPreview, onSpriteLoad } from './render.js';
 import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
+import { connect, createBuffer, serverUrl } from './net.js';
 
-const ME = 'me';
-// Shards keep the density of the old 80 x 60 map (120 there), scaled to the map area. Orbs are a QUARTER of that density (Session 17 option A: with
-// 188 orbs every module cap was full within a minute, now modules come mostly from kills and the control point). With a zone both quotas shrink with
-// the next safe circle (zoneFrac).
-const PRACTICE_ORBS = Math.round(MAP.w * MAP.h / 640);
-const PRACTICE_SHARDS = Math.round(MAP.w * MAP.h / 40);
+let ME = 'me';                  // your dragon's id: 'me' in Practice, the id the server gave you in a room
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
 const MAX_PER_LEVEL = 8, MAX_BOTS = 12;
 const BOT_NAMES = ['Cog', 'Rivet', 'Gear', 'Piston', 'Bolt', 'Cam', 'Axle', 'Valve', 'Shaft', 'Lever', 'Pulley', 'Spring'];
@@ -29,7 +26,7 @@ const SKILL_UI = {
   emp:    { name: 'EMP Pulse',      color: '#6fd8ff', tip: `enemies within ${EMP_RADIUS} units lose their head shield and their skills for about ${sec(EMP_TICKS)} s` },
   mines:  { name: 'Tail Mines',     color: '#ff5a4a', tip: `drops a mine on your tail: ${MINE_DMG} damage to the first enemy block that touches it (up to ${MAX_MINES} mines, you are immune)` },
 };
-const screens = { menu: $('menu'), settings: $('settings'), game: $('game') };
+const screens = { menu: $('menu'), settings: $('settings'), lobby: $('lobby'), game: $('game') };
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
 const settings = loadSettings();
@@ -126,6 +123,7 @@ function spawnBot(b, i) {
 // The bots come from the menu (any mix of levels, all zeros = solo). With `battle` on, the zone starts first (spawns need it) and then the
 // control point is placed inside the next safe circle.
 function startPractice() {
+  ME = 'me';
   state = createState(MAP.w, MAP.h, MAP.walls);
   if (settings.battle) { startZone(state); startObjective(state); }
   const counts = cleanBots(settings.bots);
@@ -144,6 +142,7 @@ function startPractice() {
 }
 
 function leave() {
+  if (conn) return closeRoom();
   input.reset();
   cancelAnimationFrame(raf);
   show('menu');
@@ -159,10 +158,7 @@ function aimInput(me) {
 }
 
 function tick() {
-  const f = zoneFrac(state), live = state.pickups.filter((p) => inNext(state, p.x, p.y));   // with a zone only the loot inside the next safe circle counts
-  const shards = live.filter((p) => p.type === 'frag').length;
-  for (let i = Math.round(PRACTICE_SHARDS * f) - shards; i > 0; i--) spawnPickup(state, 'frag');
-  for (let i = Math.round(PRACTICE_ORBS * f) - (live.length - shards); i > 0; i--) spawnPickup(state);
+  topUp(state);                  // shards and orbs back to their quota (shared with the room server)
   const inputs = { [ME]: { angle: input.angle(), ...aimInput(state.dragons[ME]), fire: input.firing(), cast: input.casting(), skill: input.skilling() } };
   bots.forEach((b, i) => {       // a dead bot comes back after BOT_RESPAWN ticks
     const d = state.dragons[b.id];
@@ -267,12 +263,21 @@ function zoneBar(me) {
 }
 
 function frame(now) {
-  acc += Math.min(now - last, 250);   // cap so a background tab does not fast-forward
-  last = now;
-  while (acc >= TICK_MS && !dead) { tick(); acc -= TICK_MS; }
-  if (dead) acc = 0;
-  draw(ctx, canvas, state, ME, acc / TICK_MS, settings.glow, input.mouse());
-  const me = state.dragons[ME];
+  let alpha;
+  if (conn) {                         // a room: the server runs the game, the buffer gives the picture slid between two snapshots
+    const f = buf.frame(now);
+    if (f) { state = f.state; alpha = f.alpha; }
+  } else {
+    acc += Math.min(now - last, 250);   // cap so a background tab does not fast-forward
+    last = now;
+    while (acc >= TICK_MS && !dead) { tick(); acc -= TICK_MS; }
+    if (dead) acc = 0;
+    alpha = acc / TICK_MS;
+  }
+  const me = state?.dragons[ME];
+  if (!me) { $('hud').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }   // a room, and your dragon is not in a snapshot yet
+  draw(ctx, canvas, state, ME, alpha, settings.glow, input.mouse());
+  if (conn) $('dead').hidden = me.alive;
   const hpFrac = me.alive ? Math.max(0, me.body[0].hp / me.body[0].max) : 0;
   $('hud').style.setProperty('--hp', `${Math.round(hpFrac * 100)}%`);
   $('hud').style.setProperty('--hpc', hpFrac > 0.5 ? '#5be08a' : hpFrac > 0.25 ? '#ffd24a' : '#ff5a4a');
@@ -287,8 +292,106 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
 }
 
+// ---- rooms (Phase 3): the server owns the game, this side sends inputs and draws what comes back (net.js) ----
+// Flow: Create / Join -> connect -> `joined` (your id) -> `lobby` (roster, host) -> host presses Start -> `start` -> snapshots every tick.
+let conn = null;                  // the room connection, null while you play Practice
+let sender = 0;                   // interval that sends your input
+const WS_URL = serverUrl();
+const buf = createBuffer((events) => { addEvents(events); events.forEach(feedEvent); });
+const netMsg = (text) => { $('net-msg').textContent = text; };
+const profile = () => ({ name: settings.name, color: settings.color, look: myLook(), skill: mySkill() });
+
+function openRoom(first) {
+  if (conn) return;
+  netMsg('Connecting... a free server can need up to a minute to wake up');
+  conn = connect(WS_URL, {
+    open() { netMsg(''); conn.send(first); },
+    waiting(n) { netMsg(`Waking the server... (try ${n + 1})`); },
+    message: onNet,
+    close(wasOpen) { closeRoom(wasOpen ? 'Lost the connection to the server' : 'Could not reach the server'); },
+  });
+}
+
+function closeRoom(msg = '') {
+  conn?.close();
+  conn = null;
+  clearInterval(sender);
+  cancelAnimationFrame(raf);
+  input.reset();
+  show('menu');
+  netMsg(msg);
+}
+
+function onNet(m) {
+  if (m.t === 'joined') ME = m.id;
+  else if (m.t === 'lobby') { buf.setRoster(m.players); lobbyScreen(m); }
+  else if (m.t === 'start') startOnline(m);
+  else if (m.t === 's') buf.push(m);
+  else if (m.t === 'error') closeRoom(m.msg);
+}
+
+// The lobby: room code, invite link, who is in. Only the host sees Start (and the zone checkbox). Once the match runs this only keeps the roster fresh.
+function lobbyScreen(m) {
+  if (m.started) return;
+  const link = `${location.origin}${location.pathname}?room=${m.room}`, host = m.host === ME;
+  $('lobby-code').textContent = m.room;
+  $('lobby-link').value = link;
+  $('lobby-players').replaceChildren(...m.players.map((p) => {
+    const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('span');
+    dot.style.background = p.color;
+    who.textContent = p.name + (p.id === m.host ? '  (host)' : '') + (p.id === ME ? '  (you)' : '');
+    li.append(dot, who);
+    return li;
+  }));
+  $('btn-start').hidden = $('lobby-battle-row').hidden = !host;
+  $('lobby-note').textContent = host ? (m.players.length < 2 ? 'Send the link to your friends, then press Start.' : 'Everybody in? Press Start.') : 'Waiting for the host to start...';
+  if (host) $('lobby-battle').checked = settings.battle;
+  show('lobby');
+}
+
+function startOnline(m) {
+  buf.reset(m.pa);
+  state = undefined;
+  dead = false;
+  standingKey = '';
+  clearFx();
+  $('feed').replaceChildren();
+  $('dead').hidden = true;
+  show('game');
+  resize(canvas);
+  input.reset();
+  clearInterval(sender);
+  sender = setInterval(sendInput, TICK_MS);       // an interval, not the frame loop: a background tab keeps (slowly) reporting that you let go of the keys
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(frame);
+}
+
+const r2 = (n) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined);
+function sendInput() {
+  const me = state?.dragons[ME], a = me?.alive && me.body.length ? aimInput(me) : {};
+  conn?.send({ t: 'input', angle: r2(input.angle()), aim: r2(a.aim), aimX: r2(a.aimX), aimY: r2(a.aimY), fire: input.firing(), cast: input.casting(), skill: input.skilling() });
+}
+
+// menu wiring: the buttons need a server address (config.js, or the same host on port 8080 over plain http)
+const code = () => $('join-code').value.trim().toUpperCase();
+const joinReady = () => { $('btn-join').disabled = !WS_URL || code().length !== 6; };
+$('btn-create').disabled = $('join-code').disabled = !WS_URL;
+$('btn-create').title = $('btn-join').title = WS_URL ? '' : 'No server address: set SERVER_URL in public/config.js';
+$('join-code').addEventListener('input', () => { $('join-code').value = code(); joinReady(); });
+$('join-code').value = (new URLSearchParams(location.search).get('room') ?? '').slice(0, 6).toUpperCase();   // an invite link fills the code in
+joinReady();
+$('btn-create').addEventListener('click', () => openRoom({ t: 'create', ...profile() }));
+$('btn-join').addEventListener('click', () => openRoom({ t: 'join', room: code(), ...profile() }));
+$('btn-start').addEventListener('click', () => conn?.send({ t: 'start', battle: $('lobby-battle').checked }));
+$('btn-lobby-leave').addEventListener('click', () => closeRoom());
+$('btn-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('lobby-link').value); $('btn-copy').textContent = 'Copied'; } catch { $('lobby-link').select(); }   // no clipboard on plain http: the link is selected, copy it by hand
+  setTimeout(() => { $('btn-copy').textContent = 'Copy link'; }, 1500);
+});
+if (WS_URL) fetch(WS_URL.replace(/^ws/, 'http') + '/health', { mode: 'no-cors' }).catch(() => {});   // wakes a sleeping free host while you set up
+
 $('btn-practice').addEventListener('click', startPractice);
-$('btn-respawn').addEventListener('click', spawnMe);
+$('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);
 window.addEventListener('resize', () => resize(canvas));

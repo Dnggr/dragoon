@@ -1,0 +1,17 @@
+{
+  "name": "dragoon",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Dragoon: browser multiplayer dragon game. The client in public/ is static, server/ is the room server.",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tools/test-modules.mjs && node tools/test-net.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

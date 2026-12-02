@@ -28,7 +28,7 @@ dragoon/
   docs/
     CHECKLIST.md  ARCHITECTURE.md  AI_ACTIVITY.md  GAME_DESIGN.md  sketch.png
   public/                 <- deployed to Vercel
-    index.html  style.css  config.js (Phase 3)
+    index.html  style.css  config.js (SERVER_URL, public, not a secret)
     assets/               <- icons/*.svg (own CC0 icons; dragon.svg is game-icons.net CC BY 3.0), sprites/ (own cannon.svg, Kenney PNGs CC0, own bundle: skins/ guns/ bullets/ missiles/ + manifest.json + preview.html, wired in since Session 13), CREDITS.md
     main.js               <- boot, screen switching, game loop, HUD, look pickers
     looks.js              <- cosmetic ids (skin, gun, bullet, missile) -> image files via sprites/manifest.json; cleanLook, randomLook
@@ -37,17 +37,24 @@ dragoon/
     render.js             <- canvas, sprite dragons, barrels, bullets, camera + zoom + cursor pan, interpolation, glow
     effects.js            <- particles (muzzle, hits, explosions, rings, trails) fed by state.events; client only
     minimap.js            <- corner minimap (zones, walls, view box, your dragon)
-    net.js                <- WebSocket client (Phase 3)
+    net.js                <- WebSocket client (retries while the host wakes) + snapshot buffer: slides 20 Hz snapshots into smooth frames, same state shape as the sim
     shared/
       sim.js              <- pure step(state, inputs), constants at top
       bot.js              <- bots: botInput(state, id, bot) -> { angle, aim, aimX, aimY, fire, cast, skill }, LEVELS table (pure)
       map.js              <- map data: size, wall rects, floor zones, emblem (no logic)
+      snap.js             <- network snapshot format: encode (server) and decode (client), positional arrays, 2 decimals, caps
+      loot.js             <- topUp(state): keeps shards and orbs at their quota (practice loop and room server share it)
   tools/
     gen-sprites.mjs       <- writes the sprite bundle (node tools/gen-sprites.mjs), dev only, not deployed
     test-modules.mjs      <- Pass A tests, no dependencies (node tools/test-modules.mjs), dev only, not deployed
-  server/                 <- Phase 3
-    server.js             <- ws server, rooms, tick loop (imports ../public/shared/sim.js)
-  package.json            <- added in Phase 3, not before
+    test-net.mjs          <- Phase 3 tests: snapshot round trip, server over real sockets, pickup deltas, interpolation (needs npm install)
+    measure-snap.mjs      <- bytes per snapshot with bots standing in for players (node tools/measure-snap.mjs [minutes])
+  server/
+    server.js             <- ws server: rooms, lobby, tick loop, snapshots (imports ../public/shared/*). Also exports advance / snapshotOf for the tools
+  package.json            <- type module, one dependency (ws), `npm start` runs the server
+  render.yaml             <- Render blueprint for the server (region, health check, ALLOWED_ORIGINS)
+  vercel.json             <- static client: output directory public, no build
+  .env.example            <- variable names only (PORT, ALLOWED_ORIGINS)
 ```
 
 ## Responsibilities
@@ -58,7 +65,7 @@ dragoon/
 - `input.js`: held WASD/arrow keys -> one steering angle (undefined = no key); cursor position; held left button (only a press on the canvas counts, so UI buttons never fire). `main.js` turns the cursor into a world point and an `aim` angle with `toWorld()` (`aimInput`) and passes `{ angle, aim, aimX, aimY, fire, cast, skill }` to `step()` each tick (`skill` = E held, `skilling()` in `input.js`).
 - `settings.js`: `localStorage` with defaults. Session 18 added `bots` (`{ easy, medium, hard }`, 0 to 8 each, 12 in all, cleaned by `cleanBots` in `main.js`) and `battle` (zone + control point on or off).
 - Zone and control point (Session 18): `sim.js` owns both. `s.zone` and `s.point` are `null` until a game calls `startZone(s)` / `startObjective(s)`, so every test and any room without them is unchanged. `tickZone` runs first in `step()`, `tickPoint` after the deaths, `storm` per dragon in the dragon loop. Helpers `inZone` (current circle, the storm test), `inNext` (the circle it closes onto), `zoneFrac` (share of the map, scales the pickup quotas). Spawns (`addDragon`), pickups (`spawnPickup`) and the point (`placePoint`) all use the NEXT circle. `render.js` draws `drawZone` and `drawPoint` under the dragons, `minimap.js` adds the storm, both rings and the point, `main.js` has the pill (`zoneBar`), the banner events and the storm pulse. `bot.js` has `toSafety` and `toPoint`.
-- `server.js`: owns rooms and state, calls `step()` every tick, broadcasts snapshots.
+- `server.js`: owns rooms and state, calls `step()` every tick, broadcasts snapshots. Validates everything a client sends (name, #rrggbb color, look ids, skill, input numbers), 1 KB message limit, 100 messages per second per client, a silent client gets a neutral input after 2 s, a client more than 1 MB behind is cut off. In-memory only: restarting the server ends every room.
 
 ## Simulation model (CONFIRMED: slither-style; numbers PROPOSED)
 - Fixed tick, 20/s. Positions are floats in world units. Dragons always move forward at SPEED; the head turns toward `target` at a limited turn rate (shorter = faster).
@@ -133,20 +140,27 @@ state = {
 ```
 Built dragons have name, color, alive, grind, angle, target, aim, aimWant, equip, use, scd, boost, fire, cast, reload, mcd, shield, sdelay, frags, level, look, body. Pickup type `'frag'` is a shard; the other four types are orbs (gun and rapid have an effect, shield and missile only add a block for now).
 
-## Network protocol (JSON over WebSocket, PROPOSED)
-Client -> server:
-- `{t:'join', room, name, color}`
-- `{t:'input', angle, aim, fire}` about 20/s (angle = steering from WASD, aim = world-space radians from the head toward the cursor, fire = left button held; the solo client already passes exactly this object to `step()`)
-- `{t:'cast'}` right click, `skill` (E held) in the input message, `{t:'select', i}` wheel/Q only if skills ever need selecting, `{t:'card', i}` pick card
+## Network protocol (JSON over WebSocket, BUILT in Phase 3)
+Client -> server (everything is checked and clamped by the server):
+- `{t:'create', name, color, look, skill}` makes a room (6 chars from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, you become host). `{t:'join', room, name, color, look, skill}` (case does not matter).
+- `{t:'start', battle}` host only: starts the match (`battle` = zone + control point).
+- `{t:'input', angle, aim, aimX, aimY, fire, cast, skill}` every 50 ms (the same object `step()` takes in Practice; a missing `angle` keeps the heading). `{t:'respawn'}` only works while dead. `{t:'leave'}` (closing the socket does the same).
 Server -> client:
-- `{t:'joined', id, room}`
-- `{t:'state', ...state}` every tick
-- `{t:'over', winner}`
-Snapshots carry every segment, so they are bigger than a grid game would need. In Phase 3: round numbers to 2 decimals, cap dragon length, measure bytes per snapshot, and only then decide if a lighter format is needed.
-No client-side prediction in v1 (ponytail). Interpolation only. Input is applied at the server's next tick, so expect one round trip of delay; pick a server region close to the players.
+- `{t:'joined', id, room}`, `{t:'lobby', room, host, started, players:[{id,name,color,look,skill}]}` on every change (the roster: static facts about a dragon travel here, not in snapshots).
+- `{t:'start', pa:[pickups]}` a match runs: every pickup the others already have (empty at match start, the first snapshot then carries them all).
+- `{t:'s', k, d, b, m, pa, pr, z, p, sc?, ev}` a snapshot every tick (format and field order in `public/shared/snap.js`): dragons and blocks as positional arrays, bullets with server ids (so the client can slide each one), mines, pickups as a delta (`pa` added with ids, `pr` removed ids, apply `pr` first), zone, point, score only when it changed, the tick's effect events.
+- `{t:'error', msg}` (Room not found, Room is full, server full).
+Client side (`net.js`): the picture runs 2 ticks (100 ms) behind the newest snapshot and slides blocks and bullets between the two around it. Pickup changes, score and effect events wait until the picture reaches their tick, so they line up with the dragons. No prediction: your own dragon is drawn 100 ms late and your input needs one trip to the server (pick a region close to the players).
+Measured (`node tools/measure-snap.mjs 3`, Hard bots as players, 20 snapshots a second, per client, downstream):
+| case | plain JSON | deflate each message | deflate stream |
+|---|---|---|---|
+| 2 players | 1.2 KB, 23 KB/s (p95 43) | 10 KB/s | 4 KB/s |
+| 4 players | 1.7 KB, 33 KB/s (p95 51) | 15 KB/s | 7 KB/s |
+| 4 players, worst case I could build (40 blocks each, triggers held) | 6.3 KB, 123 KB/s (p95 156) | 41 KB/s | 25 KB/s |
+The first snapshot is 24 to 29 KB once (all pickups). Decision: plain JSON stays, no binary format, no compression yet (`ws` server compression costs CPU and memory per socket). Revisit if a phone on mobile data struggles: turning on `perMessageDeflate` in `server.js` is the first step (about 3x smaller), then `SNAP_EVERY = 2` (10 snapshots a second, the client already copes), then sending only what is near each player.
 
 ## Hosting and deploy (researched Nov 2026)
-Vercel Functions support WebSockets (GA Oct 2026), but a connection ends at the function max duration (default 5 min) and connections can land on different instances. A tick loop needs one long-lived process holding room state, so the server runs on an always-on host (Render, Fly.io or Railway). Vercel serves only the static client.
+Vercel Functions support WebSockets (GA Oct 2026), but a connection ends at the function max duration (default 5 min) and connections can land on different instances. A tick loop needs one long-lived process holding room state, so the server runs on an always-on host (Render, Fly.io or Railway). Vercel serves only the static client (`vercel.json`: output directory `public`, no build). The server runs on Render, region Singapore (`render.yaml`); the free plan sleeps after 15 minutes without traffic and wakes in about a minute (the client pings `/health` when the page loads and retries the connection for a minute), a paid `starter` plan stays on. `config.js` holds the server's `wss://` address; over plain http (localhost, LAN) the client uses the same host on port 8080. `ALLOWED_ORIGINS` on the server limits which sites may connect.
 
 ## Browser-native features used
 Canvas 2D (`translate`/`rotate` for squares and sprites, `globalCompositeOperation` multiply for tinting), CSS `cursor: url()` for the crosshair, `requestAnimationFrame`, `keydown`/`keyup`/`blur`, later `mousemove`/`mousedown`/`mouseup`/`wheel`/`contextmenu`, `<input type="color">`, `localStorage`, `hidden` attribute, `shadowBlur` (glow), `WebSocket`, `URLSearchParams`, `crypto.randomUUID`, `structuredClone`.

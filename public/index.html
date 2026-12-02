@@ -19,11 +19,12 @@
     <label class="check"><input id="set-battle" type="checkbox"> Shrinking zone + control point</label>
     <button id="btn-create" disabled>Create Room</button>
     <div class="row">
-      <input id="join-code" maxlength="6" placeholder="ROOM CODE" disabled>
+      <input id="join-code" maxlength="6" placeholder="ROOM CODE" autocomplete="off" disabled>
       <button id="btn-join" disabled>Join</button>
     </div>
+    <p class="hint" id="net-msg" role="status"></p>
     <button id="btn-settings">Settings</button>
-    <p class="hint">WASD to steer, mouse to aim and fire, E for your skill (pick it in Settings). Practice uses the bots you set above (any mix of levels). Rooms (multiplayer) arrive in Phase 3.</p>
+    <p class="hint">WASD to steer, mouse to aim and fire, E for your skill (pick it in Settings). Practice uses the bots you set above (any mix of levels). Create Room gives you a code and an invite link, up to 4 players per room (no bots in rooms yet).</p>
     <p class="hint">Floor emblem: game-icons.net by Lorc (CC BY 3.0). Hull, bullets and effects: Kenney (CC0). Icons and cannon: made for Dragoon (CC0)</p>
   </section>
 
@@ -41,6 +42,19 @@
     <label>Skill (E) <select id="set-skill"></select></label>
     <p class="hint">Your one skill on E. It changes play, not looks, and takes effect when you spawn. Bots get a random skill of their level.</p>
     <button id="btn-back">Back</button>
+  </section>
+
+  <section id="lobby" hidden>
+    <h2>Room <b id="lobby-code"></b></h2>
+    <div class="row link">
+      <input id="lobby-link" readonly aria-label="Invite link">
+      <button id="btn-copy">Copy link</button>
+    </div>
+    <ul id="lobby-players"></ul>
+    <label class="check" id="lobby-battle-row"><input id="lobby-battle" type="checkbox"> Shrinking zone + control point</label>
+    <button id="btn-start">Start match</button>
+    <p class="hint" id="lobby-note"></p>
+    <button id="btn-lobby-leave">Leave</button>
   </section>
 
   <section id="game" hidden>

@@ -77,7 +77,7 @@ Done when: all five skills work in a match, show cooldowns in the HUD, and bots 
 
 ### Phase 1: Single-player dragon + screens, no network (current, built, awaiting playtest)
 - [x] `public/index.html`: three `<section>` screens (menu, settings, game), `hidden` attribute, no router
-- [x] Main menu: title, Practice (solo), Create Room / Join Room (disabled until Phase 3), Settings
+- [x] Main menu: title, Practice (solo), Create Room / Join Room (live since Phase 3), Settings
 - [x] Settings: name, color (`<input type="color">`), glow on/off, saved in `localStorage`. No login.
 - [x] `public/shared/sim.js`: pure `step(state, inputs)`, 20 ticks/s, free movement, chain body
 - [x] WASD / arrow steering with limited turn rate (slower when longer); no key = keep heading (replaced mouse steering)
@@ -140,13 +140,14 @@ Not done: tileset sprites for floor and walls. Kenney CC0 packs ARE reachable fr
 Done when: the public URL runs Phase 1.
 
 ### Phase 3: Multiplayer (hosting A: separate Node `ws` server)
-- [ ] `server/server.js` with `ws`: rooms by code, join/leave, 20 Hz tick loop
-- [ ] Menu: Create Room (6-char code + shareable link), Join Room
-- [ ] Lobby: player list, host starts the match
-- [ ] Server sends snapshots (numbers rounded to 2 decimals, length capped); client interpolates between snapshots
-- [ ] Measure snapshot size and decide if a lighter format is needed
-- [ ] Deploy the server (Render/Fly/Railway, region near players), URL in `public/config.js`
-Done when: two browsers on different devices play in the same room.
+- [x] `server/server.js` with `ws`: rooms by code, join/leave, 20 Hz tick loop (Session 19, 4 players per room, 20 rooms per server)
+- [x] Menu: Create Room (6-char code + shareable link `?room=CODE`), Join Room
+- [x] Lobby: player list, host starts the match (host also picks zone + control point on or off)
+- [x] Server sends snapshots (numbers rounded to 2 decimals, blocks per dragon capped at 64, bullets 300, events 120); client interpolates between snapshots (100 ms behind)
+- [x] Measure snapshot size and decide: plain JSON stays (`node tools/measure-snap.mjs`, numbers in ARCHITECTURE.md)
+- [ ] Deploy the server (Render, region Singapore, `render.yaml` is ready), URL in `public/config.js`. NEEDS YOU: the steps are in README "Deploy"
+Done when: two browsers on different devices play in the same room. (Proven with two headless browsers on one machine; the different-devices part waits for the deploy.)
+Parked (Phase 3 leftovers, none needed for "done when"): reconnect after a drop, bots in rooms, client-side prediction (your own dragon is drawn 100 ms late), a win condition and a way back to the lobby after a match (Phase 8), sending only what is near each player, a binary or compressed format (see measured sizes), a rooms list.
 
 ### Phase 4: Map and walls (mostly done early in the Map pass)
 - [x] Wall rectangles in shared state; kill on touch

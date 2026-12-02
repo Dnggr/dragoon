@@ -21,7 +21,7 @@ Sprite bundle (own, CC0, pickable in Settings): 16 dragon skins, 13 gun barrels,
 | `docs/sketch.png` | Original hand-drawn design sketch |
 
 ## Stack
-Plain HTML + Canvas 2D + JavaScript (ES modules). No framework, no bundler. A tiny Node `ws` server on a separate always-on host arrives in Phase 3 (see ARCHITECTURE.md).
+Plain HTML + Canvas 2D + JavaScript (ES modules). No framework, no bundler. A small Node `ws` room server (`server/`) runs on a separate always-on host (see ARCHITECTURE.md).
 
 ## Run locally
 ES modules need a web server (opening `index.html` by double click will not work). No install needed for the client:
@@ -30,18 +30,25 @@ npx serve public
 # or
 python3 -m http.server 8000 --directory public
 ```
-Then open http://localhost:8000. Server (Phase 3 onward):
+Then open http://localhost:8000. Practice works with just that. For rooms also start the server (needs Node 20+):
 ```bash
 npm install
-npm start
+npm start          # room server on port 8080
 ```
+A page served over plain http talks to the same host on port 8080, so two browser tabs (or two devices on your Wi-Fi, open `http://<your-computer-ip>:8000`) can play together without any setup. Tests: `npm test` (or `node tools/test-modules.mjs`, `node tools/test-net.mjs`); snapshot sizes: `node tools/measure-snap.mjs`.
 
 ## Deploy to Vercel (static client)
 1. Push this repo to GitHub.
 2. Vercel dashboard -> Add New Project -> import the repo.
 3. Framework Preset: **Other**. Build Command: empty. Output Directory: **public**.
 4. Deploy. Every push to `main` redeploys.
-5. The multiplayer server is hosted outside Vercel (Phase 3). Set its URL in `public/config.js` (not a secret, it is public).
+5. The room server is NOT on Vercel (a Vercel function cannot hold a game loop for long), see the next section. `vercel.json` already says: no build, output `public`.
+
+## Deploy the room server (Render)
+1. Render dashboard -> New -> **Blueprint** -> pick this repo (`render.yaml` sets region Singapore, health check `/health`). Free plan sleeps when idle and wakes in about a minute; use `starter` for always-on.
+2. When it is live, copy its address (`https://dragoon-server-xxxx.onrender.com`) and put it as `wss://dragoon-server-xxxx.onrender.com` in `public/config.js` (`SERVER_URL`). Push: Vercel redeploys.
+3. In Render -> Environment set `ALLOWED_ORIGINS` to your Vercel address, e.g. `https://dragoon.vercel.app` (no trailing slash, several separated by commas). Without it any site can use your server.
+4. Open the Vercel address on two devices: Create Room on one, open the invite link (or type the code) on the other, host presses Start.
 
 ## Controls
 Keyboard + mouse. Works now: W A S D (or arrows) steer, the mouse aims (every barrel shoots at the crosshair, the camera drifts toward the cursor), hold left click to fire, hold right click for homing missiles, hold E for your skill (pick one in Settings: Wing Boost, Repair Nanites, Fire Breath, EMP Pulse or Tail Mines; all need a core), gun blocks past the 4th shoot by themselves as weak automatic tail guns. Eat shards to level up and get bigger, an orb becomes a block of its own type at your tail (Gun = +1 barrel up to 5 with the head, Rapid = faster fire, Missile pod = +1 missile per cast up to 3, Shield = head shield, refills after 4 s without damage; body hits bypass it; the green core powers the refill and the skill; a cut that takes it stops both until the next orb you eat grows a new core); a short dragon turns faster and is harder to hit; the turret turns at a limited speed and extra barrels fan out; a cut block drops its own orb, walls and the border grind you (slow, sparks, 15 HP per second, steer away), touching another dragon grinds both of you (pushed apart, every touching block loses 15 HP per second, nobody dies from the touch alone), shots hurt (a block at 0 HP cuts your tail off) and your body scatters when you die. The minimap is in the bottom-right corner, the standing (kills / deaths) top right and a banner at the top shows who killed whom. Planned: more skills on E, 1/2/3 picks a card. Details in `docs/GAME_DESIGN.md`.

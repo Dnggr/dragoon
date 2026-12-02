@@ -1,0 +1,14 @@
+# Render Blueprint for the room server (Phase 3). Render dashboard -> New -> Blueprint -> pick this repo.
+# The client is NOT here: it is the static site on Vercel. This service only runs `node server/server.js`.
+services:
+  - type: web
+    name: dragoon-server
+    runtime: node
+    region: singapore          # closest Render region to the Philippines; change it to where your players are
+    plan: free                 # sleeps after 15 min without traffic and wakes in about a minute; use `starter` for always-on
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS   # your Vercel address(es), comma separated, no trailing slash. Fill it in the dashboard after the first Vercel deploy
+        sync: false
