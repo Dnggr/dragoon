@@ -33,8 +33,8 @@ export function encode(s, { adds, gone, events, score }) {
     b: s.bullets.slice(0, MAX_BULLETS).map(pack.bullet),
     m: s.mines.map(pack.mine),
     pa: adds, pr: gone,
-    z: pack.zone(s.zone), p: pack.point(s.point),
-    bo: s.bounty, bs: s.boss && { x: r2(s.boss.x), y: r2(s.boss.y), r: s.boss.r, t: s.boss.t, live: s.boss.live, hp: Math.round(s.boss.hp), max: s.boss.max }, dr: s.drop && { x: r2(s.drop.x), y: r2(s.drop.y), t: s.drop.t },
+    mp: s.map, z: pack.zone(s.zone), p: pack.point(s.point),
+    bo: s.bounty, bs: s.boss && { x: r2(s.boss.x), y: r2(s.boss.y), r: s.boss.r, t: s.boss.t, live: s.boss.live, in: s.boss.in, hp: Math.round(s.boss.hp), max: s.boss.max }, dr: s.drop && { x: r2(s.drop.x), y: r2(s.drop.y), t: s.drop.t },
     ...(score ? { sc: score } : {}),
     ev: events.slice(0, MAX_EVENTS).map(pack.event),
   };
@@ -58,6 +58,6 @@ export function decode(msg) {
     bullets: msg.b.map(unpack.bullet),
     mines: msg.m.map(([x, y, owner]) => ({ x, y, owner })),
     adds: msg.pa.map(unpack.pickup), gone: msg.pr,
-    zone: msg.z, point: msg.p, bounty: msg.bo ?? null, boss: msg.bs ?? null, drop: msg.dr ?? null, score: msg.sc, events: msg.ev,
+    map: msg.mp ?? null, zone: msg.z, point: msg.p, bounty: msg.bo ?? null, boss: msg.bs ?? null, drop: msg.dr ?? null, score: msg.sc, events: msg.ev,
   };
 }

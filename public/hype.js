@@ -48,12 +48,14 @@ export function hypeEvents(events, me, feed) {
       if (e.id === me) shout('YOU HAVE A BOUNTY', 'everyone can see you on the map', 'gold', 'bounty');
       else feed(`Bounty on ${e.k} (${e.n} kills): kill them for a big drop`, e.c);
     } else if (e.t === 'bosswarn') {
-      shout('A WORLD BOSS IS COMING', 'the Wyrm lands in 10 s: inside its lair everyone is allies', 'purple', 'drop');
+      shout('A WORLD BOSS IS COMING', 'lands in 10 s: whoever is in its lair gets locked in', 'purple', 'drop');
     } else if (e.t === 'boss') {
-      shout('THE WYRM HAS AWOKEN', 'team up in the purple lair: no friendly fire, super loot', 'purple', 'roar');
+      shout('THE WYRM HAS AWOKEN', 'enter the lair and you cannot leave: no friendly fire, super loot', 'purple', 'roar');
     } else if (e.t === 'bossdown') {
       if (e.kid === me) shout('YOU SLEW THE WYRM', 'final blow! super loot dropped', 'gold', 'unlock');
       else shout('THE WYRM IS SLAIN', e.k ? `${e.k} landed the final blow: grab the loot` : 'grab the loot', 'purple', 'unlock');
+    } else if (e.t === 'locked') {
+      if (e.id === me) shout('LOCKED IN', 'no way out until the Wyrm falls or you do: bonus XP if you win', 'red', 'roar');
     } else if (e.t === 'bossleave') {
       feed('The Wyrm flew away', '#c58cff');
     } else if (e.t === 'crown') {

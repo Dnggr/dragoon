@@ -1,4 +1,4 @@
-import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext, truce } from './sim.js';
+import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext, truce, locked } from './sim.js';
 
 export const LEVELS = {
   easy:   { goal: false, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0, repairAt: 0.4 },
@@ -180,7 +180,7 @@ export function botInput(s, id, bot) {
     else if (far) want = Math.atan2(far.head.y - h.y, far.head.x - h.x);
     else { bot.wander += rand(-0.4, 0.4); want = bot.wander; }
   }
-  const angle = freeHeading(s, d, toSafety(s, h) ?? want, cfg);
+  const angle = freeHeading(s, d, locked(s, d) ? want : toSafety(s, h) ?? want, cfg);
   bot.wander = angle;
   bot.out = { angle, aim, aimX, aimY, fire, cast, skill: wantsSkill(s, d, cfg, near) };
   return bot.out;

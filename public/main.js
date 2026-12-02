@@ -1,6 +1,6 @@
 import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS, CROWN_TICKS } from './shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
-import { MAP } from './shared/map.js';
+import { pickMap, mapOf } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
@@ -139,7 +139,8 @@ function spawnBot(b, i) {
 
 function startPractice() {
   ME = 'me';
-  state = createState(MAP.w, MAP.h, MAP.walls);
+  const want = new URLSearchParams(location.search).get('map'), m = want ? mapOf(want) : pickMap();
+  state = createState(m.w, m.h, m.walls, m.id);
   startZone(state);
   startObjective(state);
   resetRoundXp();

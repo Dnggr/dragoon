@@ -1,7 +1,7 @@
 import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx, setFocus, shakeOffset, flashAt, setFxQuality } from './effects.js';
-import { ZONES, EMBLEM } from './shared/map.js';
+import { ZONES, EMBLEM, mapOf } from './shared/map.js';
 import { drawMinimap } from './minimap.js';
 import { TOUCH } from './touch.js';
 
@@ -74,16 +74,38 @@ function tint(path, color) {
   return tinted.get(key);
 }
 
+const THEMES = {
+  classic: { base: '#10131a', top: '#4a5266', lip: '#1b1f2b', lipHi: '#2a3040', edge: 'rgba(190,205,255,0.35)', border: '#e8453c', pools: null, dim: 0 },
+  volcano: { base: '#150d0b', top: '#3a2a24', lip: '#0e0807', lipHi: '#3a1608', edge: 'rgba(255,110,50,0.45)', border: '#ff5a1f', pools: ['#ff3a00', '#ff7a1a', '#801000'], dim: 0.55 },
+  ice: { base: '#0f1c27', top: '#a9d4ee', lip: '#3d6b8a', lipHi: '#78b4d8', edge: 'rgba(235,250,255,0.7)', border: '#7fe0ff', pools: ['#bfefff', '#3aa0ff', '#ffffff'], dim: 0.5 },
+  ruins: { base: '#1a1710', top: '#8c7c5c', lip: '#2e281c', lipHi: '#4d4330', edge: 'rgba(255,235,190,0.35)', border: '#e8b04a', pools: ['#d9a441', '#4b7a3a', '#000000'], dim: 0.5 },
+  jungle: { base: '#0c160a', top: '#4c5a3a', lip: '#15200f', lipHi: '#2c4a1a', edge: 'rgba(170,255,140,0.3)', border: '#7cdc4a', pools: ['#2f9a2a', '#c7e84a', '#000000'], dim: 0.45 },
+};
+const FLOOR_TILE = 22;
+const WALL_TILE = 8;
+const PILLAR_K = 1.75;
+const themeOf = (state) => THEMES[state.map] ?? THEMES.classic;
+const mapArt = (t, name) => (THEMES[t] && t !== 'classic' ? img(`../maps/${t}_${name}.${name === 'floor' || name === 'wall' ? 'jpg' : 'png'}`) : null);
+const patterns = new Map();
+function pattern(ctx, t, name) {
+  const key = `${t}_${name}`;
+  if (!patterns.has(key)) {
+    const i = mapArt(t, name);
+    if (!i) return null;
+    patterns.set(key, ctx.createPattern(i, 'repeat'));
+  }
+  return patterns.get(key);
+}
+
 const FLOOR_PX = 4;
 let floor, floorKey;
 
-function buildFloor(w, h) {
+function buildFloor(w, h, theme) {
   const c = document.createElement('canvas');
   c.width = w * FLOOR_PX;
   c.height = h * FLOOR_PX;
   const g = c.getContext('2d');
-  g.fillStyle = '#10131a';
-  g.fillRect(0, 0, c.width, c.height);
+  if (!theme.pools) { g.fillStyle = theme.base; g.fillRect(0, 0, c.width, c.height); }
   const pool = (x, y, r, color, alpha) => {
     const grad = g.createRadialGradient(x * FLOOR_PX, y * FLOOR_PX, 0, x * FLOOR_PX, y * FLOOR_PX, r * FLOOR_PX);
     grad.addColorStop(0, color);
@@ -96,7 +118,7 @@ function buildFloor(w, h) {
     const dark = i % 2 === 0;
     pool(hash(i * 3 + 1) * w, hash(i * 3 + 2) * h, 4 + hash(i * 3 + 3) * 12, dark ? '#000000' : '#ffffff', dark ? 0.16 : 0.035);
   }
-  for (const z of ZONES) pool(z.x, z.y, z.r, z.color, 0.2);
+  ZONES.forEach((z, i) => pool(z.x, z.y, z.r, theme.pools ? theme.pools[i % theme.pools.length] : z.color, theme.pools ? 0.12 : 0.2));
   g.globalAlpha = 1;
   return c;
 }
@@ -254,13 +276,20 @@ function wallShadow(ctx, x, y, w, h, lip) {
   ctx.fillRect(x + lip * 0.4, y + lip * 0.4, w + lip * 0.8, h + lip * 1.4);
 }
 
-function wallBlock(ctx, wall, x, y, w, h, size, lip) {
-  ctx.fillStyle = '#1b1f2b';
+function wallBlock(ctx, wall, x, y, w, h, size, lip, th, tex) {
+  ctx.fillStyle = th.lip;
   ctx.fillRect(x, y + h, w, lip);
-  ctx.fillStyle = '#2a3040';
+  ctx.fillStyle = th.lipHi;
   ctx.fillRect(x, y + h, w, lip * 0.35);
-  ctx.fillStyle = '#4a5266';
+  ctx.fillStyle = th.top;
   ctx.fillRect(x, y, w, h);
+  if (tex) {
+    tex.setTransform(new DOMMatrix([size * WALL_TILE / 256, 0, 0, size * WALL_TILE / 256, x - wall.x * size, y - wall.y * size]));
+    ctx.fillStyle = tex;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
+  }
   ctx.strokeStyle = 'rgba(0,0,0,0.22)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -268,7 +297,7 @@ function wallBlock(ctx, wall, x, y, w, h, size, lip) {
   else for (let u = 3; u < wall.h; u += 3) { ctx.moveTo(x, y + u * size); ctx.lineTo(x + w, y + u * size); }
   ctx.stroke();
   ctx.lineWidth = Math.max(1.5, size * 0.07);
-  ctx.strokeStyle = 'rgba(190,205,255,0.35)';
+  ctx.strokeStyle = th.edge;
   ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.4)';
   ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.stroke();
@@ -324,23 +353,23 @@ function drawZone(ctx, state, sx, sy, size, W, H, now) {
   ctx.restore();
 }
 
-function drawLair(ctx, b, sx, sy, size, now) {
+function drawLair(ctx, b, sx, sy, size, now, meId) {
   if (!b) return;
-  const x = sx(b.x), y = sy(b.y), r = b.r * size;
+  const x = sx(b.x), y = sy(b.y), r = b.r * size, shut = b.live && b.in?.includes(meId);
   ctx.save();
   ctx.fillStyle = `rgba(139,61,255,${b.live ? 0.08 : 0.05 + 0.04 * Math.sin(now / 150)})`;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(176,120,255,0.85)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([size * 0.6, size * 0.4]);
+  ctx.strokeStyle = shut ? `rgba(255,70,90,${0.75 + 0.25 * Math.sin(now / 120)})` : 'rgba(176,120,255,0.85)';
+  ctx.lineWidth = shut ? 6 : 3;
+  ctx.setLineDash(shut ? [] : [size * 0.6, size * 0.4]);
   ctx.lineDashOffset = now / 60;
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(200,160,255,0.9)';
+  ctx.fillStyle = shut ? 'rgba(255,140,150,0.95)' : 'rgba(200,160,255,0.9)';
   ctx.font = `bold ${Math.max(12, size * 0.5)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(b.live ? 'LAIR  ·  TRUCE: NO FRIENDLY FIRE' : `THE WYRM LANDS IN ${Math.ceil((b.t * TICK_MS) / 1000)}`, x, y - r - size * 0.6);
+  ctx.fillText(shut ? 'LOCKED IN  ·  SLAY THE WYRM OR DIE' : b.live ? 'LAIR  ·  ENTER = LOCKED IN UNTIL THE WYRM FALLS  ·  NO FRIENDLY FIRE' : `THE WYRM LANDS IN ${Math.ceil((b.t * TICK_MS) / 1000)}`, x, y - r - size * 0.6);
   ctx.restore();
 }
 
@@ -476,17 +505,36 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   ctx.fillStyle = '#05060a';
   ctx.fillRect(-20, -20, W + 40, H + 40);
 
-  if (floorKey !== `${state.w}x${state.h}`) { floor = buildFloor(state.w, state.h); floorKey = `${state.w}x${state.h}`; }
+  const th = themeOf(state), tname = state.map ?? 'classic';
+  if (floorKey !== `${state.w}x${state.h}${tname}`) { floor = buildFloor(state.w, state.h, th); floorKey = `${state.w}x${state.h}${tname}`; }
   const vw = Math.min(viewW, state.w - camX), vh = Math.min(viewH, state.h - camY);
+  if (th.pools) {
+    const ft = quality > 0 && pattern(ctx, tname, 'floor');
+    ctx.fillStyle = th.base;
+    if (ft) {
+      ft.setTransform(new DOMMatrix([size * FLOOR_TILE / 512, 0, 0, size * FLOOR_TILE / 512, sx(0), sy(0)]));
+      ctx.fillStyle = ft;
+    }
+    ctx.fillRect(sx(camX), sy(camY), vw * size, vh * size);
+    ctx.fillStyle = `rgba(0,0,0,${th.dim})`;
+    ctx.fillRect(sx(camX), sy(camY), vw * size, vh * size);
+  }
   ctx.drawImage(floor, camX * FLOOR_PX, camY * FLOOR_PX, vw * FLOOR_PX, vh * FLOOR_PX, sx(camX), sy(camY), vw * size, vh * size);
 
+  if (th.pools && quality > 0) {
+    for (const p of mapOf(tname).props) {
+      if (!onScreen(p.x - p.s, p.y - p.s, p.s * 2, p.s * 2)) continue;
+      const art = mapArt(tname, `decal${p.k}`);
+      if (art) sprite(ctx, art, sx(p.x), sy(p.y), p.s * size, p.s * size, p.a);
+    }
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.02)';
-  if (quality > 0) for (let gx = Math.floor(camX / 8) * 8; gx < camX + viewW; gx += 8) {
+  if (quality > 0 && !th.pools) for (let gx = Math.floor(camX / 8) * 8; gx < camX + viewW; gx += 8) {
     for (let gy = Math.floor(camY / 8) * 8; gy < camY + viewH; gy += 8) {
       if (gx >= 0 && gy >= 0 && gx < state.w && gy < state.h && ((gx + gy) / 8) % 2 === 0) ctx.fillRect(sx(gx), sy(gy), 8 * size, 8 * size);
     }
   }
-  ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+  ctx.strokeStyle = th.pools ? 'rgba(255,255,255,0)' : 'rgba(255,255,255,0.045)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = Math.max(0, Math.ceil(camX / 4) * 4); x <= Math.min(state.w, camX + viewW); x += 4) {
@@ -497,7 +545,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   }
   ctx.stroke();
 
-  if (icons.dragon && onScreen(EMBLEM.x - EMBLEM.size / 2, EMBLEM.y - EMBLEM.size / 2, EMBLEM.size, EMBLEM.size)) {
+  if (!th.pools && icons.dragon && onScreen(EMBLEM.x - EMBLEM.size / 2, EMBLEM.y - EMBLEM.size / 2, EMBLEM.size, EMBLEM.size)) {
     ctx.globalAlpha = 0.14;
     ctx.drawImage(icons.dragon, sx(EMBLEM.x - EMBLEM.size / 2), sy(EMBLEM.y - EMBLEM.size / 2), EMBLEM.size * size, EMBLEM.size * size);
     ctx.globalAlpha = 1;
@@ -507,7 +555,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   ctx.beginPath();
   ctx.rect(sx(0), sy(0), state.w * size, state.h * size);
   ctx.clip();
-  ctx.strokeStyle = '#e8453c';
+  ctx.strokeStyle = th.border;
   for (const [width, a] of [[10, 0.05], [5, 0.07], [2, 0.12]]) {
     ctx.globalAlpha = a;
     ctx.lineWidth = width * size;
@@ -516,21 +564,25 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   ctx.restore();
   ctx.globalAlpha = 1;
   ctx.shadowBlur = glow ? size * 0.8 : 0;
-  ctx.shadowColor = '#e8453c';
+  ctx.shadowColor = th.border;
   ctx.lineWidth = 3;
   ctx.strokeRect(sx(0), sy(0), state.w * size, state.h * size);
   ctx.shadowBlur = 0;
 
   const lip = WALL_LIP * size;
   const seen = state.walls.filter((w) => onScreen(w.x, w.y, w.w + 2, w.h + 3));
-  for (const w of seen) wallShadow(ctx, sx(w.x), sy(w.y), w.w * size, w.h * size, lip);
-  for (const w of seen) wallBlock(ctx, w, sx(w.x), sy(w.y), w.w * size, w.h * size, size, lip);
+  for (const w of seen) if (!th.pools || w.w !== w.h) wallShadow(ctx, sx(w.x), sy(w.y), w.w * size, w.h * size, lip);
+  const wt = quality > 0 && pattern(ctx, tname, 'wall'), pil = th.pools && mapArt(tname, 'pillar');
+  for (const w of seen) {
+    if (pil && w.w === w.h) sprite(ctx, pil, sx(w.x + w.w / 2), sy(w.y + w.h / 2), w.w * PILLAR_K * size, w.w * PILLAR_K * size, 0);
+    else wallBlock(ctx, w, sx(w.x), sy(w.y), w.w * size, w.h * size, size, lip, th, wt);
+  }
   updateFx(state, alpha, now);
   drawFx(ctx, sx, sy, size, 'under');
   drawZone(ctx, state, sx, sy, size, W, H, now);
   drawPoint(ctx, state, sx, sy, size, now);
   drawDrop(ctx, state.drop, sx, sy, size, now);
-  drawLair(ctx, state.boss, sx, sy, size, now);
+  drawLair(ctx, state.boss, sx, sy, size, now, meId);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

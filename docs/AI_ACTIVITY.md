@@ -445,3 +445,17 @@ Changed: `public/shared/sim.js` (`planBoss`, `spawnBoss`, `tickBoss` AI and spec
 Found by simulation: a crash when a dead dragon's bullet met the truce check (fixed: dead dragons are never "in the lair"); boss never killed at first (see GAME_DESIGN balance note).
 Testing done: all suites pass (Hard duel flake once); boss scene and boss callout screenshots checked by eye; boss events through effects/hype/progress with no page errors (+800 XP incl. the daily).
 NOT tested: a human fighting it, how it feels on a phone, online (needs the Render deploy).
+
+## 2026-12-03: Session 35 (bigger boss lair with lock-in, new maps)
+User asked: make the boss territory much bigger; once inside you cannot leave until you die or the boss is defeated (high risk high reward); make other maps with Blender. Picked: random map each round, all four themes (Volcano, Ice, Ruins, Jungle), the lair is storm-safe. User also asked to be told before anything is downloaded to their PC: nothing was downloaded this session (Blender was already installed).
+Changed:
+- `public/shared/sim.js`: `BOSS_LAIR` 40; `s.boss.in` lock list filled in `tickBoss`, `locked()`, `keepIn` holds a locked head inside the lair; `storm` skips heads in the live lair; `addDragon` never spawns inside it; `bossdown` carries `in`; `createState(..., map)`, `newRound` picks another map.
+- `public/shared/map.js`: `MAPS` (5 layouts with one `build` helper), `mapOf`, `pickMap`; `MAP` = Classic for old callers.
+- `snap.js` (`mp`, boss `in`), `net.js` (walls by map id), `server.js` + `main.js` (random first map, `?map=` in Practice), `bot.js` (locked bots ignore the storm pull).
+- `render.js`: `THEMES`, floor/wall patterns, pillar sprites, decals, themed border; locked-in lair ring (solid red, "LOCKED IN" label). `minimap.js` rebuilds its layer per map. `hype.js` LOCKED IN callout, `progress.js` `bossIn` XP, `index.html` rules and boss bar text.
+- New `tools/blender/maps.py` and `public/assets/maps/` (20 images).
+- Tests: lock-in, cannot leave, storm-safe, locked list on the kill, 5 maps valid, new round switches map, snapshot map id.
+Found: the floor looked plain in headless Chromium because adaptive quality falls to 0 there (textures are quality 1+); screenshots were taken right after forcing quality 2. First volcano art was too bright and busy: fewer, darker cracks, smaller floor tile, wall texture blended at 55%. PNG floors were 2.1 MB in all: floors and walls are JPEG now (468 KB).
+ponytail: lock-in reward is only bonus XP; locked fighters naturally get first pick of the loot because it drops inside the lair.
+Testing done: all three suites pass; boss simulation on all 5 maps (14 of 20 killed); a screenshot of each new map checked by eye.
+NOT tested: a human in the lock-in fight, the maps on a real phone (pattern fill cost), online (needs the Render deploy).

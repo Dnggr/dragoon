@@ -4,7 +4,7 @@ const KEY = 'dragoon.profile';
 const KINDS = ['skin', 'gun', 'bullet', 'missile'];
 const FREE = 3;
 const PER_LEVEL = 2;
-export const XP = { boss: 300, bossBlow: 200, kill: 100, cut: 15, capture: 150, crate: 120, bounty: 250, level: 25, round: 60, top3: 120, win: 250, daily: 300 };
+export const XP = { boss: 300, bossBlow: 200, bossIn: 150, kill: 100, cut: 15, capture: 150, crate: 120, bounty: 250, level: 25, round: 60, top3: 120, win: 250, daily: 300 };
 const POOL = [
   { id: 'kills', text: 'Get 5 kills', stat: 'kills', goal: 5 },
   { id: 'cuts', text: 'Cut 12 tail blocks', stat: 'cuts', goal: 12 },
@@ -128,6 +128,7 @@ export function track(events, me, myLevel) {
       count('crates');
     } else if (e.t === 'bossdown' && (e.ids?.includes(me) || e.kid === me)) {
       addXp(XP.boss, 'boss');
+      if (e.in?.includes(me)) addXp(XP.bossIn, 'boss');
       if (e.kid === me) addXp(XP.bossBlow, 'boss');
       count('bosses');
     } else if (e.t === 'round') {

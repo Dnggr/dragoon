@@ -1,5 +1,6 @@
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce } from '../public/shared/sim.js';
-import { MAP } from '../public/shared/map.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound } from '../public/shared/sim.js';
+import { MAP, MAPS } from '../public/shared/map.js';
+import { encode, decode } from '../public/shared/snap.js';
 import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
 
 let fails = 0;
@@ -1255,6 +1256,14 @@ function duel(l1, l2, n = 60) {
   s.bullets.push({ x: b.body[0].x - 1, y: b.body[0].y, px: b.body[0].x - 1.5, py: b.body[0].y, vx: 0.5, vy: 0, r: 0.15, owner: 'a', kind: 'basic', ttl: 20, life: 20, dmg: 50 });
   step(s, {});
   ok(b.body[0].hp >= hp - 1, 'a bullet from a lair player does not hurt another player');
+  ok(s.boss.in.includes('a') && s.boss.in.includes('b'), 'a head inside the live lair gets locked in');
+  a.target = Math.atan2(a.body[0].y - s.boss.y, a.body[0].x - s.boss.x);
+  for (let i = 0; i < 200; i++) step(s, { a: { angle: a.target } });
+  ok(Math.hypot(a.body[0].x - s.boss.x, a.body[0].y - s.boss.y) < s.boss.r, 'a locked dragon cannot leave the lair');
+  Object.assign(s.zone, { x: -500, y: -500, r: 1, dps: 50 });
+  const hpIn = a.body[0].hp;
+  step(s, {});
+  ok(a.body[0].hp >= hpIn - 1, 'the storm does not hurt inside the live lair');
   boss.by = 'a'; boss.byAge = 0; boss.body[0].hp = 0;
   const before = s.pickups.length;
   step(s, {});
@@ -1262,6 +1271,18 @@ function duel(l1, l2, n = 60) {
   ok(down && down.kid === 'a' && !s.dragons[BOSS_ID] && !s.boss, 'killing the boss credits the killer and removes it');
   ok(s.pickups.filter((p) => p.type === 'crate').length >= 2 && s.pickups.length - before > 60, 'the boss drops 2 crates and a big pile');
   ok(!truce(s, a, b), 'the truce ends with the boss');
+  ok(down.in.includes('a'), 'the boss kill lists the locked-in fighters for bonus XP');
+}
+
+{
+  ok(MAPS.length === 5 && MAPS.every((m) => m.walls.length > 20 && m.w === MAP.w && m.h === MAP.h), 'five maps, same size, each with walls');
+  ok(MAPS.every((m) => m.walls.every((w) => w.x >= 0 && w.y >= 0 && w.x + w.w <= m.w && w.y + w.h <= m.h)), 'every wall stays inside its map');
+  const m = MAPS[1], s = createState(m.w, m.h, m.walls, m.id);
+  startZone(s);
+  addDragon(s, 'a', 'A', '#f00');
+  newRound(s);
+  ok(s.map !== m.id && s.walls === MAPS.find((x) => x.id === s.map).walls && s.dragons.a, 'a new round switches to a different map and respawns everyone');
+  ok(decode(encode(s, { adds: [], gone: [], events: [], score: null })).map === s.map, 'snapshots carry the map id');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

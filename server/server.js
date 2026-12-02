@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createState, addDragon, step, startZone, startObjective, TICK_MS } from '../public/shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from '../public/shared/bot.js';
-import { MAP } from '../public/shared/map.js';
+import { pickMap } from '../public/shared/map.js';
 import { topUp } from '../public/shared/loot.js';
 import { encode, packPickup } from '../public/shared/snap.js';
 import { DEFAULT_LOOK } from '../public/looks.js';
@@ -136,7 +136,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
   }
 
   function startMatch(room, battle) {
-    const s = room.state = createState(MAP.w, MAP.h, MAP.walls);
+    const m = pickMap(), s = room.state = createState(m.w, m.h, m.walls, m.id);
     if (battle) { startZone(s); startObjective(s); }
     topUp(s);
     Object.assign(room, { known: new Map(), events: [], score: '', bid: 0, pid: 0 });

@@ -206,6 +206,13 @@ Done when: all three skills work in a match and cooldowns show in the HUD.
 - [ ] Playtest the 4 example builds, tune numbers
 Done when: at least 3 distinct builds are viable.
 
+### Session 35: bigger boss lair with lock-in, 4 new maps
+- [x] Lair radius 16 -> 40; entering the live lair locks you in until the Wyrm falls/leaves or you die; storm-safe inside; +150 XP for locked-in fighters
+- [x] 5 maps (Classic + Volcano, Ice, Ruins, Jungle), random each round, map id in snapshots
+- [x] Blender floor, wall, pillar and decal art per theme (`tools/blender/maps.py`)
+- [ ] User playtest: lair size, lock-in feel, each map's look and layout, phone performance with textures
+- [ ] Render deploy needed for online (old server sends no map id: clients fall back to Classic)
+
 ### Phase 8: Match flow
 - [x] Win condition (Session 21, different rule: the round ends when the last circle has held, the top of the standing wins; "last alive" cannot happen because dragons respawn), results panel, automatic next round, back to the menu with Leave
 - [ ] Rematch button / vote (parked: rounds start by themselves)
@@ -230,7 +237,7 @@ Done when: a full match can be played start to finish.
 - Rebindable keys in Settings
 - Auto-reconnect to the same room
 - Client-side prediction / lag compensation
-- Map editor / multiple maps
+- Map editor (multiple maps done in Session 35)
 - Pixel tileset for floor and walls (Kenney CC0 packs: kenney.nl is not reachable from the build sandbox, but the GitHub mirror `shorepine/kenney` is, see `public/assets/CREDITS.md`)
 - Losing a gun when its block is cut (barrels are mounted on blocks; the cut rule exists now but a cut dragon keeps its gun count, extra barrels just stay idle until it regrows)
 - Explosion / smoke / hit sprites (Kenney Explosion Pack, Smoke Particles, Particle Pack are in the same mirror)

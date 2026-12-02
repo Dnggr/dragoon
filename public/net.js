@@ -1,7 +1,7 @@
 import { TICK_MS, BOSS_ID, BOSS_WHO } from './shared/sim.js';
 import { decode, unpackPickup } from './shared/snap.js';
 import { DEFAULT_LOOK } from './looks.js';
-import { MAP } from './shared/map.js';
+import { MAP, mapOf } from './shared/map.js';
 import { SERVER_URL } from './config.js';
 
 export const serverUrl = () => {
@@ -38,7 +38,7 @@ export function createBuffer(onEvents) {
     snaps = []; queue = []; rt = null; prev = 0; score = {}; jitter = 0.35;
     pickups = new Map(full.map((p) => [p[0], unpackPickup(p)]));
     pickupList = [...pickups.values()];
-    view = { tick: 0, w: MAP.w, h: MAP.h, walls: MAP.walls, dragons: {}, pickups: pickupList, bullets: [], mines: [], score, zone: null, point: null, events: [] };
+    view = { tick: 0, w: MAP.w, h: MAP.h, walls: MAP.walls, map: null, dragons: {}, pickups: pickupList, bullets: [], mines: [], score, zone: null, point: null, events: [] };
   };
   reset();
   const delay = () => Math.min(DELAY_MAX, Math.max(DELAY_MIN, 1 + jitter * 3));
@@ -95,7 +95,7 @@ export function createBuffer(onEvents) {
       const a = snaps[i], b = snaps[i + 1], u = b ? Math.min(1, Math.max(0, (rt - a.k) / (b.k - a.k))) : 0;
       const byId = b && (b.byId ??= new Map(b.bullets.map((x) => [x.id, x])));
       Object.assign(view, {
-        tick: a.k, pickups: pickupList, score, zone: a.zone, point: a.point, bounty: a.bounty, drop: a.drop, boss: a.boss,
+        tick: a.k, map: a.map, walls: mapOf(a.map).walls, pickups: pickupList, score, zone: a.zone, point: a.point, bounty: a.bounty, drop: a.drop, boss: a.boss,
         dragons: Object.fromEntries(Object.entries(a.dragons).map(([id, da]) => [id, dragon(id, da, b?.dragons[id])])),
         bullets: a.bullets.map((x) => {
           const y = byId?.get(x.id), n = b ? b.k - a.k : 0;

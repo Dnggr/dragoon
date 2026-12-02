@@ -1,3 +1,5 @@
+import { pickMap } from './map.js';
+
 export const TICK_MS = 50;
 const DT = TICK_MS / 1000;
 export const SPEED = 6;
@@ -69,7 +71,7 @@ export const CROWN_TICKS = secs(20);
 const CROWN_WARN = [secs(10), secs(15)];
 export const BOSS_ID = 'boss';
 export const BOSS_WHO = { name: 'THE WYRM', color: '#8b3dff', look: { skin: 'basilisk', gun: 'heavy3d', bullet: 'plasma', missile: 'hornet3d' } };
-export const BOSS_LAIR = 16;
+export const BOSS_LAIR = 40;
 export const BOSS_WARN = secs(10);
 export const BOSS_PHASE = 1;
 const BOSS_LEAVE_PHASE = 4;
@@ -206,8 +208,8 @@ function pushOut(s, seg, r) {
   return dist(ox, oy, seg.x, seg.y);
 }
 
-export function createState(w = 80, h = 60, walls = []) {
-  return { tick: 0, w, h, walls, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, bounty: null, drop: null, boss: null, events: [] };
+export function createState(w = 80, h = 60, walls = [], map = null) {
+  return { tick: 0, w, h, walls, map, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, bounty: null, drop: null, boss: null, events: [] };
 }
 
 export function addDragon(s, id, name, color, look) {
@@ -224,6 +226,7 @@ export function addDragon(s, id, name, color, look) {
     });
     if (body.some((seg) => hitsWall(s, seg.x, seg.y, HEAD_R + 1))) continue;
     if (ahead.some((k) => hitsWall(s, x + Math.cos(angle) * k, y + Math.sin(angle) * k, HEAD_R + 1))) continue;
+    if (s.boss?.live && dist(x, y, s.boss.x, s.boss.y) < s.boss.r + 4) continue;
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < safe));
     if (crowded) continue;
@@ -235,6 +238,7 @@ function newDragon(id, name, color, look, angle, body) {
   return { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: null, use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
 }
 
+export const locked = (s, d) => !!s.boss?.live && s.boss.in.includes(d.id);
 const inLair = (s, d) => !!s.boss?.live && !d.boss && d.alive && d.body.length > 0 && dist(d.body[0].x, d.body[0].y, s.boss.x, s.boss.y) < s.boss.r;
 export const truce = (s, a, b) => !!a && !!b && a !== b && !a.boss && !b.boss && (inLair(s, a) || inLair(s, b));
 let world = null;
@@ -244,7 +248,7 @@ function planBoss(s) {
   for (let i = 0; i < 80; i++) {
     const [x, y] = inDisc(z.nx, z.ny, z.nr * 0.3);
     if (x < BOSS_LAIR || y < BOSS_LAIR || x > s.w - BOSS_LAIR || y > s.h - BOSS_LAIR || hitsWall(s, x, y, 5)) continue;
-    s.boss = { x, y, r: BOSS_LAIR, t: BOSS_WARN, live: false, hp: BOSS_HEAD, max: BOSS_HEAD, dmg: {}, nova: BOSS_NOVA, volley: BOSS_VOLLEY };
+    s.boss = { x, y, r: BOSS_LAIR, t: BOSS_WARN, live: false, hp: BOSS_HEAD, max: BOSS_HEAD, dmg: {}, in: [], nova: BOSS_NOVA, volley: BOSS_VOLLEY };
     s.events.push({ t: 'bosswarn', x, y });
     return;
   }
@@ -271,6 +275,12 @@ function tickBoss(s) {
   if (!d?.alive) return;
   const h = d.body[0];
   b.hp = Math.max(0, h.hp);
+  b.in = b.in.filter((id) => s.dragons[id]?.alive);
+  for (const o of Object.values(s.dragons)) {
+    if (!inLair(s, o) || b.in.includes(o.id)) continue;
+    b.in.push(o.id);
+    s.events.push({ t: 'locked', id: o.id, x: o.body[0].x, y: o.body[0].y, c: o.color });
+  }
   const near = Object.values(s.dragons).filter((o) => o.alive && !o.boss && dist(o.body[0].x, o.body[0].y, b.x, b.y) < b.r + 6);
   const foe = near.sort((p, q) => dist(p.body[0].x, p.body[0].y, h.x, h.y) - dist(q.body[0].x, q.body[0].y, h.x, h.y))[0];
   const home = dist(h.x, h.y, b.x, b.y) > b.r * 0.75;
@@ -307,7 +317,7 @@ function tickBoss(s) {
 function bossDown(s, d) {
   const b = s.boss, h = d.body[0], by = d.by && d.byAge <= KILL_CREDIT ? s.dragons[d.by] : null;
   const ids = Object.entries(b?.dmg ?? {}).filter(([id, v]) => v >= 20 && s.dragons[id]).sort((p, q) => q[1] - p[1]).map(([id]) => id);
-  s.events.push({ t: 'bossdown', x: h.x, y: h.y, kid: by?.id, k: by?.name, kc: by?.color, ids });
+  s.events.push({ t: 'bossdown', x: h.x, y: h.y, kid: by?.id, k: by?.name, kc: by?.color, ids, in: b?.in ?? [] });
   s.events.push({ t: 'death', x: h.x, y: h.y, c: d.color, k: BOSS_SIZE });
   drop(s, d, d.body, BOSS_SHARDS);
   for (let i = 0; i < BOSS_ORBS; i++) { const [x, y] = inDisc(h.x, h.y, 3); s.pickups.push({ x, y, type: pick(TYPES), color: '#c58cff' }); }
@@ -614,6 +624,7 @@ export const ranking = (s) => Object.values(s.dragons)
 
 export function newRound(s) {
   const old = Object.values(s.dragons);
+  if (s.map) { const m = pickMap(s.map); Object.assign(s, { map: m.id, walls: m.walls }); }
   Object.assign(s, { dragons: {}, pickups: [], bullets: [], mines: [], score: {}, bounty: null, drop: null, boss: null, round: (s.round ?? 1) + 1 });
   startZone(s);
   if (s.point) startObjective(s);
@@ -626,7 +637,7 @@ export function newRound(s) {
 }
 
 function storm(s, d) {
-  if (d.boss) return;
+  if (d.boss || inLair(s, d)) return;
   const z = s.zone, h = d.body[0];
   if (z && z.dps && !inZone(s, h.x, h.y)) hurt(d, h, z.dps * DT);
 }
@@ -816,6 +827,7 @@ function moveDragon(s, d) {
   const head = d.body[0], v = SPEED * DT * (d.speed ?? 1) * (d.boost > 0 ? BOOST_MULT : d.grind && !d.boss ? GRIND_SLOW : 1);
   head.x += Math.cos(d.angle) * v;
   head.y += Math.sin(d.angle) * v;
+  if (locked(s, d)) keepIn(s.boss, head, HEAD_R * 1.5);
   d.grind = pushOut(s, head, HEAD_WALL_R * scaleOf(d)) > 0.01;
   if (d.grind && !d.boss) {
     hurt(d, head, GRIND_DPS * DT);
@@ -832,6 +844,13 @@ function moveDragon(s, d) {
     const moved = pushOut(s, seg, SEG_WALL_R * scaleOf(d));
     if (moved > 0.03 && i % 2 === 0) s.events.push({ t: 'scrape', x: seg.x, y: seg.y, c: d.color });
   }
+}
+
+function keepIn(b, p, pad) {
+  const dx = p.x - b.x, dy = p.y - b.y, len = Math.hypot(dx, dy), max = b.r - pad;
+  if (len <= max) return;
+  p.x = b.x + (dx * max) / len;
+  p.y = b.y + (dy * max) / len;
 }
 
 const isDead = (d) => d.body[0].hp <= 0;

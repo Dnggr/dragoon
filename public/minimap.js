@@ -145,7 +145,7 @@ function geom(W, H) {
 }
 
 function paint(ctx, W, H, state, me, head, view) {
-  if (layerKey !== `${state.w}x${state.h}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}`; }
+  if (layerKey !== `${state.w}x${state.h}${state.map}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}${state.map}`; }
   const { R, cx, cy } = geom(W, H);
   const c = me?.alive ? head : { x: view.x + view.w / 2, y: view.y + view.h / 2 }, k = R / RANGE;
   const mx = (wx) => cx + (wx - c.x) * k, my = (wy) => cy + (wy - c.y) * k;
