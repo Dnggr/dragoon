@@ -13,29 +13,46 @@
 </head>
 <body>
   <section id="menu">
-    <h1>DRAGOON</h1>
-    <button id="btn-practice">Practice</button>
-    <div class="row bots">
-      <label title="slow bots that aim badly and barely avoid walls; they ignore the control point"><img src="assets/icons/bot.svg" alt=""><span>Easy</span><input id="bots-easy" type="number" min="0" max="8"></label>
-      <label title="bots that dodge walls, use missiles, flee when hurt and go for the control point"><img src="assets/icons/bot.svg" alt=""><span>Medium</span><input id="bots-medium" type="number" min="0" max="8"></label>
-      <label title="fast bots that lead their shots, hunt you down and fight for the control point"><img src="assets/icons/bot.svg" alt=""><span>Hard</span><input id="bots-hard" type="number" min="0" max="8"></label>
+    <div class="hero">
+      <div class="logo"><i class="emblem" aria-hidden="true"></i><h1>DRAGOON</h1></div>
+      <p class="tagline">Grow your dragon. Bolt on guns. Rule the arena.</p>
     </div>
-    <p class="hint"><span id="bots-total"></span> (0 to 8 per level, 12 in all, all zeros = solo)</p>
-    <label class="check"><input id="set-battle" type="checkbox"> Shrinking zone + control point</label>
-    <button id="btn-hotpot" disabled title="One big public arena: no code, no waiting. You drop in, bots fill the empty seats, a new round starts when the zone has closed.">Play Online (Hotpot)</button>
-    <p class="hint">Hotpot: everybody in one arena, players and bots, drop in any time. Or play with friends:</p>
-    <button id="btn-create" disabled>Create Room</button>
-    <div class="row">
-      <input id="join-code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" disabled>
-      <button id="btn-join" disabled>Join</button>
+    <div class="card cta-card">
+      <span class="tag"><i class="live"></i>Hotpot arena</span>
+      <button id="btn-hotpot" class="cta" disabled title="One big public arena: no code, no waiting. You drop in, bots fill the empty seats, a new round starts when the zone has closed.">Play Online</button>
+      <p class="hint">Everybody in one arena, players and bots. Drop in any time.</p>
+      <p class="hint" id="net-msg" role="status"></p>
     </div>
-    <p class="hint" id="net-msg" role="status"></p>
-    <button id="btn-settings">Settings</button>
-    <p class="hint"><span class="keys-only">WASD to steer, mouse to aim and fire, E for your skill (capture the control point to get a random one). </span><span class="touch-only">Left thumb steers, right thumb aims and fires, the two round buttons cast the missile and your skill (capture the control point to get one). Works best sideways. </span>Practice uses the bots you set above (any mix of levels). Create Room gives you a code and an invite link, up to 4 players per room (no bots in rooms yet).</p>
-    <p class="hint">Floor emblem: game-icons.net by Lorc (CC BY 3.0). Hull, bullets and effects: Kenney (CC0). Icons and cannon: made for Dragoon (CC0)</p>
+    <div class="cards">
+      <div class="card">
+        <h3>Practice</h3>
+        <p class="hint">Offline against bots, any mix of levels.</p>
+        <div class="row bots">
+          <label title="slow bots that aim badly and barely avoid walls; they ignore the control point"><span>Easy</span><input id="bots-easy" type="number" min="0" max="8"></label>
+          <label title="bots that dodge walls, use missiles, flee when hurt and go for the control point"><span>Medium</span><input id="bots-medium" type="number" min="0" max="8"></label>
+          <label title="fast bots that lead their shots, hunt you down and fight for the control point"><span>Hard</span><input id="bots-hard" type="number" min="0" max="8"></label>
+        </div>
+        <p class="hint"><img src="assets/icons/bot.svg" alt="" class="inline-icon"><span id="bots-total"></span> · up to 8 per level, all zeros = solo</p>
+        <label class="check"><input id="set-battle" type="checkbox"> Shrinking zone + control point</label>
+        <button id="btn-practice">Start Practice</button>
+      </div>
+      <div class="card">
+        <h3>Private room</h3>
+        <p class="hint">Play with up to 4 friends: create a room and share the code or link.</p>
+        <button id="btn-create" disabled>Create Room</button>
+        <div class="row">
+          <input id="join-code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" disabled>
+          <button id="btn-join" disabled>Join</button>
+        </div>
+        <button id="btn-settings" class="ghost">Settings: name, color, looks</button>
+      </div>
+    </div>
+    <p class="hint how"><span class="keys-only">WASD to steer, mouse to aim and fire, right click for missiles, E for your skill (capture the control point to get one).</span><span class="touch-only">Left thumb steers, right thumb aims and fires, the round buttons cast the missile and your skill (capture the control point to get one). Works best sideways.</span></p>
+    <p class="hint credits">Floor emblem: game-icons.net by Lorc (CC BY 3.0). Hull, bullets and effects: Kenney (CC0). Icons and cannon: made for Dragoon (CC0)</p>
   </section>
 
   <section id="settings" hidden>
+    <div class="card wide">
     <h2>Settings</h2>
     <label>Name <input id="set-name" maxlength="12"></label>
     <label>Dragon color <input id="set-color" type="color"></label>
@@ -47,9 +64,11 @@
     <label>Missile <select id="set-missile"></select></label>
     <p class="hint">Looks are cosmetic only: same range, damage and hitbox for everyone. Bots get random looks.</p>
     <button id="btn-back">Back</button>
+    </div>
   </section>
 
   <section id="lobby" hidden>
+    <div class="card wide">
     <h2>Room <b id="lobby-code"></b></h2>
     <div class="row link">
       <input id="lobby-link" readonly aria-label="Invite link">
@@ -59,7 +78,8 @@
     <label class="check" id="lobby-battle-row"><input id="lobby-battle" type="checkbox"> Shrinking zone + control point</label>
     <button id="btn-start">Start match</button>
     <p class="hint" id="lobby-note"></p>
-    <button id="btn-lobby-leave">Leave</button>
+    <button id="btn-lobby-leave" class="ghost">Leave</button>
+    </div>
   </section>
 
   <section id="game" hidden>

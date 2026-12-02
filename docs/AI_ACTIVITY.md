@@ -353,3 +353,10 @@ Found: (1) Session 23's x4 map doubled wall THICKNESS too: walls 6 to 8 units th
 Fixed: `public/shared/map.js` scales positions and lengths x2 but keeps thickness (a vertical wall is stretched up 4 units so the L corners still join), and mirrors after scaling so both halves stay symmetric. `public/render.js` zoom by screen area (`VIEW_ASPECT`), 16:9 unchanged. `public/index.html` + `style.css`: the controls text is a closed "Controls and rules" `<details>` at the bottom left (click to open, scrolls, does not fire the gun).
 Testing done: screenshots at all 5 sizes checked by eye after the fix, no page errors. `test-net` and `test-hotpot` all pass; `test-modules` all pass except the old Hard-duel flake (it runs on an empty 60x45 arena, so the map does not touch it; it also failed 1 of 3 runs on the old code).
 NOT tested: a real phone, a human playtest of the thinner walls (more open map: bots and spawn spacing unchanged).
+
+## 2026-12-02: Session 25 (professional home screen and minimap)
+User asked: make the minimap and the home screen more professional, engaging, not boring (screenshots of both).
+Changed: `public/minimap.js` (the map edge is a red outline over hatching instead of a hard black cut, radar rings and cross, slow sweep, dots for other dragons in range, pulsing control point, glowing rim with ticks, dashed next circle, glowing own arrow). `public/index.html` + `public/style.css`: home screen rebuilt as a hero (gradient DRAGOON title, dragon emblem, tagline) over a drifting grid backdrop, a big red Play Online card (Hotpot) and two cards, Practice and Private room; Settings and the room lobby use the same card look. Every element id kept, `main.js` untouched. Reduced-motion turns the animations off.
+New rule: the minimap shows other dragons (as dots) inside its 110-unit range.
+Testing done: headless Chromium screenshots at 1600x900 (menu, settings, game) and touch 844x390, 390x844 (menu, game), checked by eye, no page errors.
+NOT tested: a real phone, Safari (the radar sweep needs `createConicGradient`; without it the sweep is skipped).
