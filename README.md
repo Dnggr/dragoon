@@ -6,7 +6,7 @@ Status: **Hotpot + round end built (Session 21: Play Online puts you in one publ
 
 No login: players are guests. Name, color and settings are saved in the browser (`localStorage`).
 
-Screens: Main menu (Practice with a bot count per level, a zone + control point checkbox, Play Online (Hotpot), Create Room, Join Room, Settings), Settings (name, color, glow, skin, gun, bullet, missile with a preview), Game.
+Screens: Main menu (Play Online (Hotpot), Practice against 12 bots (4 per level) with the zone always on, Create Room, Join Room; on the right a "Your dragon" panel: name, color, glow, live preview and picture tiles for skin, gun, bullet, missile), Lobby, Game.
 
 Sprite bundle (own, CC0, pickable in Settings): 16 dragon skins, 13 gun barrels, 12 bullets, 8 missiles in `public/assets/sprites/`. Look at them with `npx serve public` and open `/assets/sprites/preview.html`. Regenerate with `node tools/gen-sprites.mjs`.
 

@@ -4,7 +4,7 @@ import { MAP } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
-import { draw, resize, toWorld, drawLookPreview, onSpriteLoad } from './render.js';
+import { draw, resize, toWorld, drawLookPreview, drawThumb, onSpriteLoad } from './render.js';
 import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
@@ -12,7 +12,7 @@ import { TOUCH, attachTouch } from './touch.js';
 
 let ME = 'me';
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
-const MAX_PER_LEVEL = 8, MAX_BOTS = 12;
+const BOTS_PER_LEVEL = 4;
 const BOT_RESPAWN = 100;
 const $ = (id) => document.getElementById(id);
 const sec = (ticks) => +(ticks * TICK_MS / 1000).toFixed(1);
@@ -23,7 +23,7 @@ const SKILL_UI = {
   emp:    { name: 'EMP Pulse',      color: '#6fd8ff', tip: `enemies within ${EMP_RADIUS} units lose their head shield and their skills for about ${sec(EMP_TICKS)} s` },
   mines:  { name: 'Tail Mines',     color: '#ff5a4a', tip: `drops a mine on your tail: ${MINE_DMG} damage to the first enemy block that touches it (up to ${MAX_MINES} mines, you are immune)` },
 };
-const screens = { menu: $('menu'), settings: $('settings'), lobby: $('lobby'), game: $('game') };
+const screens = { menu: $('menu'), lobby: $('lobby'), game: $('game') };
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
 const settings = loadSettings();
@@ -36,61 +36,41 @@ function show(name) {
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
 }
 
-const LOOK_KINDS = ['skin', 'gun', 'bullet', 'missile'];
 const myLook = () => cleanLook(settings);
-const preview = () => { if (!screens.settings.hidden) drawLookPreview($('look-preview'), myLook(), settings.color); };
-onSpriteLoad(preview);
+let lookTab = 'skin';
+const preview = () => drawLookPreview($('look-preview'), myLook(), settings.color);
+const drawTiles = () => { for (const c of $('look-grid').querySelectorAll('canvas')) drawThumb(c, lookTab, c.dataset.id, settings.color); };
+onSpriteLoad(() => { preview(); drawTiles(); });
 
-function openSettings() {
-  $('set-name').value = settings.name;
-  $('set-color').value = settings.color;
-  $('set-glow').checked = settings.glow;
-  const look = myLook();
-  for (const kind of LOOK_KINDS) {
-    const el = $(`set-${kind}`);
-    el.replaceChildren(...itemsOf(kind).map((i) => new Option(i.name, i.id)));
-    el.value = look[kind];
-  }
-  show('settings');
-  preview();
+function lookGrid() {
+  const look = myLook(), dpr = Math.min(devicePixelRatio || 1, 2);
+  for (const t of $('look-tabs').children) t.setAttribute('aria-selected', t.dataset.kind === lookTab);
+  $('look-grid').replaceChildren(...itemsOf(lookTab).map((item) => {
+    const tile = Object.assign(document.createElement('button'), { className: 'tile', title: item.name });
+    const c = Object.assign(document.createElement('canvas'), { width: 108 * dpr, height: 60 * dpr });
+    c.dataset.id = item.id;
+    tile.setAttribute('aria-pressed', item.id === look[lookTab]);
+    tile.append(c, Object.assign(document.createElement('span'), { textContent: item.name.replace(' (default)', '') }));
+    tile.addEventListener('click', () => {
+      settings[lookTab] = item.id;
+      saveSettings(settings);
+      for (const t of $('look-grid').children) t.setAttribute('aria-pressed', t === tile);
+      preview();
+    });
+    return tile;
+  }));
+  drawTiles();
 }
-for (const kind of LOOK_KINDS) {
-  $(`set-${kind}`).addEventListener('change', (e) => { settings[kind] = e.target.value; saveSettings(settings); preview(); });
-}
+for (const t of $('look-tabs').children) t.addEventListener('click', () => { lookTab = t.dataset.kind; lookGrid(); });
+$('set-name').value = settings.name;
+$('set-color').value = settings.color;
+$('set-glow').checked = settings.glow;
 $('set-name').addEventListener('input', (e) => {
   settings.name = e.target.value.trim().slice(0, 12) || 'Player';
   saveSettings(settings);
 });
-$('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); preview(); });
+$('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); preview(); drawTiles(); });
 $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.checked; saveSettings(settings); });
-$('btn-settings').addEventListener('click', openSettings);
-$('btn-back').addEventListener('click', () => show('menu'));
-
-function cleanBots(b, first) {
-  const out = {};
-  let left = MAX_BOTS;
-  for (const l of new Set([first, ...LEVEL_IDS])) {
-    if (!l) continue;
-    out[l] = Math.max(0, Math.min(MAX_PER_LEVEL, left, Math.floor(Number(b?.[l])) || 0));
-    left -= out[l];
-  }
-  return out;
-}
-function showBots() {
-  const n = cleanBots(settings.bots);
-  for (const l of LEVEL_IDS) $(`bots-${l}`).value = n[l];
-  $('bots-total').textContent = `${LEVEL_IDS.reduce((a, l) => a + n[l], 0)} / ${MAX_BOTS} bots`;
-}
-for (const l of LEVEL_IDS) {
-  $(`bots-${l}`).addEventListener('change', () => {
-    settings.bots = cleanBots(Object.fromEntries(LEVEL_IDS.map((k) => [k, $(`bots-${k}`).value])), l);
-    saveSettings(settings);
-    showBots();
-  });
-}
-$('set-battle').checked = settings.battle;
-$('set-battle').addEventListener('change', (e) => { settings.battle = e.target.checked; saveSettings(settings); });
-showBots();
 
 function spawnMe() {
   addDragon(state, ME, settings.name, settings.color, myLook());
@@ -110,9 +90,9 @@ function spawnBot(b, i) {
 function startPractice() {
   ME = 'me';
   state = createState(MAP.w, MAP.h, MAP.walls);
-  if (settings.battle) { startZone(state); startObjective(state); }
-  const counts = cleanBots(settings.bots);
-  bots = LEVEL_IDS.flatMap((level) => Array(counts[level]).fill(level)).map((level, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 }));
+  startZone(state);
+  startObjective(state);
+  bots = LEVEL_IDS.flatMap((level) => Array(BOTS_PER_LEVEL).fill(level)).map((level, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 }));
   clearFx();
   hideRound();
   $('feed').replaceChildren();
@@ -343,9 +323,8 @@ function lobbyScreen(m) {
     li.append(dot, who);
     return li;
   }));
-  $('btn-start').hidden = $('lobby-battle-row').hidden = !host;
+  $('btn-start').hidden = !host;
   $('lobby-note').textContent = host ? (m.players.length < 2 ? 'Send the link to your friends, then press Start.' : 'Everybody in? Press Start.') : 'Waiting for the host to start...';
-  if (host) $('lobby-battle').checked = settings.battle;
   show('lobby');
 }
 
@@ -383,7 +362,7 @@ joinReady();
 $('btn-hotpot').addEventListener('click', () => openRoom({ t: 'hotpot', ...profile() }));
 $('btn-create').addEventListener('click', () => openRoom({ t: 'create', ...profile() }));
 $('btn-join').addEventListener('click', () => openRoom({ t: 'join', room: code(), ...profile() }));
-$('btn-start').addEventListener('click', () => conn?.send({ t: 'start', battle: $('lobby-battle').checked }));
+$('btn-start').addEventListener('click', () => conn?.send({ t: 'start' }));
 $('btn-lobby-leave').addEventListener('click', () => closeRoom());
 const btnCopyLabel = TOUCH && navigator.share ? 'Share link' : 'Copy link';
 $('btn-copy').textContent = btnCopyLabel;
@@ -407,4 +386,5 @@ $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);
 window.addEventListener('resize', () => resize(canvas));
-loadLooks();
+loadLooks().then(() => { preview(); lookGrid(); });
+preview();

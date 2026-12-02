@@ -360,3 +360,10 @@ Changed: `public/minimap.js` (the map edge is a red outline over hatching instea
 New rule: the minimap shows other dragons (as dots) inside its 110-unit range.
 Testing done: headless Chromium screenshots at 1600x900 (menu, settings, game) and touch 844x390, 390x844 (menu, game), checked by eye, no page errors.
 NOT tested: a real phone, Safari (the radar sweep needs `createConicGradient`; without it the sweep is skipped).
+
+## 2026-12-02: Session 26 (home screen: dragon picker with pictures, fixed Practice)
+User asked (marked-up screenshot): move the menu left; put the looks on the home screen on the right where you SEE the skins (the dropdowns were a pain); remove the bot numbers (use the max); the shrinking zone automatic.
+Changed: `public/index.html` (menu in `.menu-main` on the left, `.customize` "Your dragon" panel on the right: name, color, preview, Skin / Gun / Bullet / Missile tabs, a grid of picture tiles, glow; Settings screen, bot inputs, zone checkboxes and the lobby checkbox removed), `public/main.js` (`lookGrid`, `drawTiles`, `BOTS_PER_LEVEL` = 4, zone + point always started, `cleanBots` / `showBots` / `openSettings` gone, room start always with the zone), `public/render.js` (`drawThumb`: 3-block skin sample, gun, tinted bullet, missile), `public/settings.js` (no `bots`, `battle`), `public/style.css` (two columns, wraps under 1100 px, side by side on short landscape phones), README, GAME_DESIGN, CHECKLIST.
+My reading: "max number" = the old cap, 12 bots, split evenly 4 / 4 / 4.
+Testing done: headless Chromium at 1600x900, 1280x720 (mouse), 844x390, 667x375, 390x844 (touch): no page errors, no sideways overflow, all 4 tabs show their pictures, a tile click saves the look, Practice starts with the zone on. `test-net` and `test-hotpot` pass.
+NOT tested: a real phone, 12 bots on a weak phone (frame rate).

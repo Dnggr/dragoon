@@ -182,6 +182,29 @@ export function drawLookPreview(canvas, look, color) {
   if (m) sprite(ctx, m, W * 0.9, y + H * 0.2, 0.28 * u, 0.98 * u, Math.PI / 2);
 }
 
+export function drawThumb(canvas, kind, id, color) {
+  const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height, y = H / 2, look = { ...DEFAULT_LOOK, [kind]: id };
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  if (kind === 'skin') {
+    const u = H * 0.62, gap = u * SEG_SIDE * 1.12, x0 = W / 2 - gap * 1.1;
+    for (let i = 2; i >= 0; i--) block(ctx, look, color, x0 + gap * (2 - i) + (i === 0 ? u * 0.15 : 0), y, (i ? SEG_SIDE : HEAD_SIDE) * u, 0, i === 0);
+    eyes(ctx, x0 + gap * 2 + u * 0.15, y, 0, u);
+  } else if (kind === 'gun') {
+    const gun = img(fileOf('gun', id));
+    if (!gun) return;
+    const len = W * 0.78, w = (len * gun.width) / gun.height;
+    ctx.save(); ctx.translate(W * 0.1, y); ctx.rotate(Math.PI / 2); ctx.drawImage(gun, -w / 2, -len, w, len); ctx.restore();
+  } else {
+    const im = kind === 'bullet' ? tint(fileOf('bullet', id), color) : img(fileOf('missile', id));
+    if (!im) return;
+    const len = W * (kind === 'bullet' ? 0.55 : 0.7), w = (len * im.width) / im.height;
+    sprite(ctx, im, W / 2, y, Math.min(w, H * 0.8), len, Math.PI / 2);
+  }
+}
+
 export function toWorld(px, py) {
   return { x: lastView.camX + px / lastView.size, y: lastView.camY + py / lastView.size };
 }
