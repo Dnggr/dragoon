@@ -4,6 +4,20 @@ Legend: `[x]` done, `[ ]` todo. Do not start a phase without the user saying "go
 
 ## Phases
 
+### Session 22: no comments, multiplayer review, phone + long Hotpot checks (awaiting the deploy)
+- [x] All comments removed from every `.js`, `.mjs`, `.css` file (AST / stylesheet checked identical). Not touched: `render.yaml`, `.env.example`, `.gitignore`, the docs. The two `ponytail:` markers moved to AI_ACTIVITY Session 22
+- [x] Multiplayer review, fixed: a throwing room tick no longer kills the server (`guarded` in `server.js`), a late joiner gets the current score at once, a bot that leaves takes its score, the client snapshot queue is bounded for hidden tabs (`QUEUE_MAX` in `net.js`)
+- [x] Phone in Hotpot (Chromium touch emulation, real server): works; fixed Play Online sitting below the fold on landscape phones. NOT a real phone
+- [x] Long multi-human Hotpot: `node --expose-gc tools/test-hotpot-long.mjs` (not in `npm test`, takes minutes). Bot balance: `node tools/balance-hotpot.mjs`
+- [ ] User: deploy (cannot be done from the build sandbox): Render server, real `wss://` address in `config.js`, `ALLOWED_ORIGINS`, Vercel client (README), then a real phone and two devices
+
+### Hotpot + round end (user request, Session 21, awaiting playtest and the deploy)
+- [x] Win condition (answer to "if I win, what happens next?"): before this nothing happened, the zone looped. Now the round ends when the last circle has held, the top of the standing wins, a results panel shows for 10 s, then a new round starts for everybody at level 0 (`ranking`, `newRound`, `ROUND_PAUSE` in `sim.js`; `#round` in `main.js`). No zone = no rounds. Parked: rounds-won counter, crown
+- [x] Hotpot (user request): menu button Play Online (Hotpot) puts you straight into one public arena, no code, no host, no lobby. Server bots fill it to 8 dragons (humans take their seats, up to 12 humans), zone + point always on, rounds loop (`server/server.js`, `hotpot` message). Private rooms unchanged
+- [x] Multiplayer "not working" (user report, details in Bugs): the room code passes all tests locally, the likely causes are in the deployed wiring; fixed what code can fix: clear error when the site is not in ALLOWED_ORIGINS (also tolerant of slash, case, wildcard), the "could not reach" message names the address that failed, `SERVER_URL` cleaned (trailing slash, https://)
+- [x] Tests: `node tools/test-hotpot.mjs` (45 checks), `test-net.mjs` 38, `test-modules.mjs` all passing (one zone test updated for the new `over` stage)
+- [ ] User: deploy (Render server, then Vercel client, README), then the two-device test and a Hotpot playtest: is 8 dragons in the pot right, are the bots too easy or hard, is 5 minutes a round right, is the results panel enough
+
 ### NEXT, Pass A: Modules + head shield (user decisions CONFIRMED; Sessions 13 and 14 built everything, awaiting playtest)
 Decisions: head-only shield with regen; typed body modules with real loot drops; body is armor; modules first, skills after (Pass B).
 - [x] Head shield (Session 13): the shield pool belongs to the head only. Hits on body blocks bypass it, hits on the head and grinding drain it first. Regen after ~4 s without damage (numbers PROPOSED, constants in `sim.js`: `SHIELD_DELAY` 80 ticks, `SHIELD_REGEN` 5 HP/s; any damage to the dragon, body hits included, restarts the timer)
@@ -154,7 +168,7 @@ Done when: two browsers on different devices play in the same room. (Proven with
 Done when: a phone plays Practice and a room with thumbs only. (Proven in Chromium mobile emulation with real touch events; NOT yet on a real phone, see AI_ACTIVITY Session 20.)
 Parked: haptics, left-handed layout, a settings switch for stick size / aim sensitivity, auto-fire option, pinch to zoom.
 
-Parked (Phase 3 leftovers, none needed for "done when"): reconnect after a drop, bots in rooms, client-side prediction (your own dragon is drawn 100 ms late), a win condition and a way back to the lobby after a match (Phase 8), sending only what is near each player, a binary or compressed format (see measured sizes), a rooms list.
+Parked (Phase 3 leftovers, none needed for "done when"): reconnect after a drop, bots in private rooms (Hotpot has them since Session 21), client-side prediction (your own dragon is drawn 100 ms late), a way back to the lobby after a private match, sending only what is near each player, a binary or compressed format (see measured sizes), a rooms list.
 
 ### Phase 4: Map and walls (mostly done early in the Map pass)
 - [x] Wall rectangles in shared state; kill on touch
@@ -186,14 +200,15 @@ Done when: all three skills work in a match and cooldowns show in the HUD.
 Done when: at least 3 distinct builds are viable.
 
 ### Phase 8: Match flow
-- [ ] Win condition: last dragon alive; game over screen; rematch; back to menu
+- [x] Win condition (Session 21, different rule: the round ends when the last circle has held, the top of the standing wins; "last alive" cannot happen because dragons respawn), results panel, automatic next round, back to the menu with Leave
+- [ ] Rematch button / vote (parked: rounds start by themselves)
 - [ ] "More fun" twists the user wants (brainstorm first)
 Done when: a full match can be played start to finish.
 
 ## Bugs
 | ID | Description | Status |
 |---|---|---|
-| (none yet) | | |
+| B1 | Multiplayer does not work (user report after the first deploy, Session 21). Not reproducible here: 38 + 47 network checks and two real Chromium pages pass against the real server. Candidates, in order: (1) `public/config.js` holds a guessed `wss://dragoon-server.onrender.com/` that may not be the real Render address, (2) `ALLOWED_ORIGINS` on Render missing or not equal to the Vercel address, (3) the free Render server asleep (up to a minute) | Code side fixed (messages say which of them it is). Needs you to confirm on the deployed pair |
 
 ## Dev suggestions (parked, NOT approved, do not build)
 - Optional accounts/login + saved stats

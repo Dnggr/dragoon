@@ -24,29 +24,27 @@ input[type="color"] { width: 56px; height: 38px; padding: 2px; background: var(-
 #game { position: fixed; inset: 0; }
 canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/crosshair_white_large.png) 25 25, crosshair; }
 #hud { pointer-events: none; position: absolute; top: 12px; left: 12px; padding: 8px 12px 16px; background: rgba(0,0,0,0.5); border-radius: 8px; font-variant-numeric: tabular-nums; white-space: pre; }
-#hud::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hpc, #5be08a) var(--hp, 100%), rgba(255,255,255,0.14) var(--hp, 100%)); }   /* head HP bar */
+#hud::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hpc, #5be08a) var(--hp, 100%), rgba(255,255,255,0.14) var(--hp, 100%)); }
 #btn-leave { position: absolute; top: 12px; right: 12px; min-width: 0; padding: 8px 14px; }
 #controls { pointer-events: none; position: absolute; bottom: 12px; left: 12px; max-width: calc(100vw - 300px); margin: 0; color: var(--muted); font-size: 14px; }
 #dead { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 28px; background: rgba(10,12,18,0.92); border: 1px solid #2b3345; border-radius: 12px; }
 #dead p { margin: 0 0 6px; color: var(--muted); }
 #weapons { pointer-events: none; position: absolute; top: 128px; left: 12px; display: flex; flex-direction: column; gap: 6px; }
-/* each slot has its own color (--c): tinted icon tile, a border, and the bar along the bottom that shows the fill */
 #weapons .slot { --fill: 0%; position: relative; display: flex; align-items: center; gap: 10px; min-width: 214px; padding: 5px 12px 7px 5px; background: rgba(0,0,0,0.55); border-radius: 8px; font-variant-numeric: tabular-nums; overflow: hidden; }
 #weapons .slot::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill); background: var(--c); }
-#weapons img { width: 38px; height: 38px; padding: 4px; border-radius: 7px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 32%, #10131a); }   /* the icons are white with a dark outline, so they pop on the tinted tile */
+#weapons img { width: 38px; height: 38px; padding: 4px; border-radius: 7px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 32%, #10131a); }
 #weapons span { display: flex; flex-direction: column; line-height: 1.2; }
 #weapons b { font-weight: 600; }
 #weapons small { color: var(--muted); font-size: 12px; }
-#weapons #w-gun { --c: #ff6b5e; }   /* ids are prefixed with #weapons so they are not outweighed by the .slot rule above */
+#weapons #w-gun { --c: #ff6b5e; }
 #weapons #w-rapid { --c: #ffd27a; }
 #weapons #w-shield { --c: #6fd8ff; }
 #weapons #w-missile { --c: #ff9a3c; }
 #weapons #w-core { --c: #7dffb2; }
-#weapons #w-skill { --c: #b98cff; }   /* main.js sets --c per equipped skill */
+#weapons #w-skill { --c: #b98cff; }
 #look-preview { width: 360px; max-width: 100%; height: 96px; border: 1px solid #2b3345; border-radius: 8px; }
 select { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #2b3345; background: var(--panel); color: var(--text); min-width: 160px; }
 
-/* kill banner (top center) and standing (top right, under Leave) */
 #feed { pointer-events: none; position: absolute; top: 52px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 #feed .kill { padding: 4px 14px; background: rgba(0,0,0,0.6); border-radius: 6px; border: 1px solid transparent; white-space: nowrap; animation: feed-fade 5s linear forwards; }
 #feed .kill.mine { border-color: #ffd24a; background: rgba(40,30,0,0.7); }
@@ -58,13 +56,11 @@ select { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid
 #standing .me { font-weight: 700; border-left: 3px solid #ffd24a; padding-left: 5px; margin-left: -8px; }
 #standing .out { opacity: 0.45; }
 
-/* zone + point pill (top center, above the banner), and the red pulse while your head is in the storm */
 #zone { pointer-events: none; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 5px 14px; background: rgba(0,0,0,0.6); border: 1px solid #6fd8ff; border-radius: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #feed .kill.note { border-color: #6fd8ff; }
 #game.in-storm::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px 30px rgba(255,40,70,0.55); animation: storm-pulse 1s ease-in-out infinite; }
 @keyframes storm-pulse { 50% { opacity: 0.45; } }
 
-/* lobby (Phase 3) */
 #lobby-code { font-size: 1.4em; letter-spacing: 0.25em; color: var(--accent); }
 .row.link input { width: min(360px, 62vw); text-align: left; letter-spacing: 0; font-size: 14px; }
 #lobby-players { list-style: none; margin: 0; padding: 0; min-width: min(320px, 90vw); display: flex; flex-direction: column; gap: 6px; }
@@ -72,11 +68,10 @@ select { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid
 #lobby-players i { width: 16px; height: 16px; border-radius: 4px; flex: none; }
 #net-msg:empty { display: none; }
 
-/* phones (Phase 3b): everything below only applies when touch.js switched `body.touch` on (the main pointer is coarse) */
 html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
-button, input, select { touch-action: manipulation; }     /* no double-tap zoom on the menus */
+button, input, select { touch-action: manipulation; }
 body.touch #game { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
-body.touch #controls { display: none; }                  /* the written controls are for keyboards; the ghost sticks explain the rest */
+body.touch #controls { display: none; }
 body.touch #hud { top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); font-size: 11px; padding: 5px 9px 12px; }
 body.touch #zone { top: max(6px, env(safe-area-inset-top)); font-size: 11px; padding: 3px 9px; }
 body.touch #feed { top: 36px; font-size: 12px; }
@@ -85,7 +80,6 @@ body.touch #btn-leave { top: max(6px, env(safe-area-inset-top)); right: max(8px,
 body.touch #dead { bottom: 6%; z-index: 10; padding: 14px 22px; }
 body.touch #dead button { min-width: 160px; padding: 14px 18px; }
 
-/* the weapon bar: a thin row of icons + numbers; the missile and skill slots become the two round buttons */
 body.touch #weapons { top: 66px; left: max(8px, env(safe-area-inset-left)); flex-direction: row; gap: 4px; }
 body.touch #weapons .slot { min-width: 0; padding: 3px 7px 6px 3px; gap: 5px; font-size: 11px; }
 body.touch #weapons img { width: 24px; height: 24px; padding: 3px; }
@@ -95,10 +89,9 @@ body.touch #weapons #w-skill { bottom: calc(max(14px, env(safe-area-inset-bottom
 body.touch #weapons #w-missile { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 158px); }
 body.touch #weapons #w-skill span, body.touch #weapons #w-missile span { display: none; }
 body.touch #weapons #w-skill img, body.touch #weapons #w-missile img { width: 40px; height: 40px; }
-body.touch #weapons #w-skill::after, body.touch #weapons #w-missile::after { left: 0; right: auto; width: 100%; height: var(--fill); opacity: 0.4; }   /* the cooldown fills the circle from the bottom */
+body.touch #weapons #w-skill::after, body.touch #weapons #w-missile::after { left: 0; right: auto; width: 100%; height: var(--fill); opacity: 0.4; }
 body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, var(--c) 40%, #10131a); }
 
-/* floating sticks */
 .touch-zone { position: fixed; top: 0; bottom: 0; width: 50%; z-index: 5; touch-action: none; }
 .touch-zone.left { left: 0; }
 .touch-zone.right { right: 0; }
@@ -111,13 +104,27 @@ body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, va
 .rotate-hint { display: none; position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 10px 16px; max-width: 80vw; text-align: center; background: rgba(0,0,0,0.75); border: 1px solid #2b3345; border-radius: 8px; pointer-events: none; z-index: 20; animation: feed-fade 7s linear forwards; }
 @media (orientation: portrait) { body.touch .rotate-hint { display: block; } }
 @media (max-width: 760px) {
-  body.touch #zone { left: auto; right: 78px; transform: none; }     /* a narrow screen: the zone pill moves aside so it does not cover the HUD */
+  body.touch #zone { left: auto; right: 78px; transform: none; }
   .stick.ghost.left { left: 12px; }
   .stick.ghost.right { right: 92px; }
 }
-@media (orientation: portrait) {                          /* tall and narrow: stack the top-left HUD, the pill, the standing and the feed in a column instead of side by side */
+@media (orientation: portrait) {
   body.touch #zone { top: 114px; left: 8px; right: auto; }
   body.touch #standing { top: 146px; }
   body.touch #feed { top: 258px; }
 }
+@media (max-height: 520px) {
+  #menu { justify-content: flex-start; gap: 8px; padding: 10px 24px; }
+  #menu h1 { order: -2; font-size: 30px; margin: 0; }
+  #menu #btn-hotpot { order: -1; }
+  #menu button { padding: 11px 18px; }
+}
 body:not(.touch) .touch-only, body.touch .keys-only { display: none; }
+
+#round { pointer-events: none; position: absolute; top: 18%; left: 50%; transform: translateX(-50%); min-width: 260px; padding: 18px 26px; text-align: center; background: rgba(10,12,18,0.92); border: 1px solid #ffd24a; border-radius: 12px; }
+#round h2 { margin: 0 0 4px; }
+#round p { margin: 0 0 8px; color: var(--muted); }
+#round #round-win { color: #ffd24a; font-size: 20px; font-weight: 700; }
+#round ol { margin: 0 0 8px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+#round li { display: flex; justify-content: space-between; gap: 24px; padding: 1px 0; }
+#round li.me { font-weight: 700; border-left: 3px solid #ffd24a; padding-left: 5px; margin-left: -8px; }

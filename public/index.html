@@ -22,6 +22,8 @@
     </div>
     <p class="hint"><span id="bots-total"></span> (0 to 8 per level, 12 in all, all zeros = solo)</p>
     <label class="check"><input id="set-battle" type="checkbox"> Shrinking zone + control point</label>
+    <button id="btn-hotpot" disabled title="One big public arena: no code, no waiting. You drop in, bots fill the empty seats, a new round starts when the zone has closed.">Play Online (Hotpot)</button>
+    <p class="hint">Hotpot: everybody in one arena, players and bots, drop in any time. Or play with friends:</p>
     <button id="btn-create" disabled>Create Room</button>
     <div class="row">
       <input id="join-code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" disabled>
@@ -78,6 +80,12 @@
     </div>
     <button id="btn-leave">Leave</button>
     <p id="controls">WASD to steer, mouse to aim, hold left click to fire, right click for missiles, E for your skill (Wing Boost, Repair Nanites, Fire Breath, EMP Pulse or Tail Mines, picked in Settings). Eat shards to level up, an orb becomes a block of its own type at your tail (Gun = +1 barrel, and past the 4th gun block an automatic tail gun, Rapid = faster fire, Missile pod = +1 per cast, Shield = head shield); cut blocks drop their orb. Your body is armor: the shield only covers the head. The green glowing core powers the shield refill and your skill: if a cut takes it, both stop until you grow a new core (the next orb you eat becomes the core). A short dragon turns faster and is harder to hit. Every barrel shoots at your crosshair from its own block. The turret turns at a limited speed (a fast flick lags), and every extra barrel spreads the shots a bit more (5 barrels = a close-range shotgun). The top right shows the standing (kills / deaths), a banner at the top shows who killed whom. With the zone on, the safe circle shrinks in phases (the next circle is shown as a white ring): outside it your head takes storm damage that grows every phase, so move in. Hold the control point (the ring on the floor, gold on the minimap) ALONE for 5 s to capture it: you get a level and 3 module orbs drop there; two heads inside freeze it. Module caps grow with level (the HUD shows the cap now): an orb past it only becomes a plate. Walls and the border grind you: your head slows down and loses HP while it scrapes, so steer away. Touching another dragon grinds both of you: you push each other apart and every block that touches loses HP, nobody dies from the touch alone.</p>
+    <div id="round" hidden>
+      <h2 id="round-title"></h2>
+      <p id="round-win"></p>
+      <ol id="round-board"></ol>
+      <p id="round-next"></p>
+    </div>
     <div id="dead" hidden>
       <h2>Your dragon fell</h2>
       <p>Your body scattered into pickups.</p>

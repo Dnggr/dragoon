@@ -1,11 +1,7 @@
-// Touch controls for phones and tablets (Phase 3b). Twin stick: the LEFT thumb steers, the RIGHT thumb aims and fires (hold = shoot,
-// the direction you pull is where the barrels point), two round buttons cast the missile and your skill. Sticks are floating: they
-// appear where the thumb lands. Only on when the main pointer is coarse (a phone), so a laptop with a mouse never sees any of this.
-// This file only builds the controls and reports to `input.setTouch()`; main.js reads the result like it reads the keyboard.
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
 
-const R = 52;       // px a thumb must pull for a full stick
-const DEAD = 10;    // px of pull that count as "not pulled"
+const R = 52;
+const DEAD = 10;
 
 const make = (tag, cls, parent, text) => {
   const e = document.createElement(tag);
@@ -15,10 +11,9 @@ const make = (tag, cls, parent, text) => {
   return e;
 };
 
-// One floating stick on one half of the screen. onChange({ held, x, y, power }): x, y = unit direction (undefined inside the dead zone).
 function stick(game, side, label, onChange) {
   const zone = make('div', `touch-zone ${side}`, game);
-  const ghost = make('div', `stick ghost ${side}`, game, label);      // the resting hint, where a thumb usually goes
+  const ghost = make('div', `stick ghost ${side}`, game, label);
   const ring = make('div', 'stick live', game);
   const knob = make('i', 'knob', ring);
   ring.hidden = true;
@@ -31,7 +26,7 @@ function stick(game, side, label, onChange) {
   zone.addEventListener('pointerdown', (e) => {
     if (id !== null) return;
     id = e.pointerId;
-    zone.setPointerCapture(id);                                      // keep getting moves when the thumb slides out of the zone
+    zone.setPointerCapture(id);
     ox = e.clientX; oy = e.clientY;
     ring.style.left = `${ox}px`; ring.style.top = `${oy}px`;
     ring.hidden = false; ghost.hidden = true;
@@ -47,7 +42,6 @@ function stick(game, side, label, onChange) {
   zone.addEventListener('pointercancel', end);
 }
 
-// A held button (the missile and skill slots of the weapon bar double as the buttons, so they keep their cooldown fill).
 function hold(el, onChange) {
   let id = null;
   el.addEventListener('pointerdown', (e) => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); el.classList.add('down'); onChange(true); });
@@ -63,5 +57,5 @@ export function attachTouch(game, input) {
   stick(game, 'right', 'AIM + FIRE', (s) => input.setTouch({ aim: s }));
   hold(document.getElementById('w-missile'), (on) => input.setTouch({ cast: on }));
   hold(document.getElementById('w-skill'), (on) => input.setTouch({ skill: on }));
-  make('div', 'rotate-hint', game, 'Turn your phone sideways for a bigger view');   // shown by CSS in portrait only
+  make('div', 'rotate-hint', game, 'Turn your phone sideways for a bigger view');
 }

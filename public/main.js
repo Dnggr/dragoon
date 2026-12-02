@@ -1,6 +1,5 @@
-// Boot, screen switching and the practice game loop.
-import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
-import { newBot, botInput, botSkill } from './shared/bot.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILLS, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
+import { newBot, botInput, botSkill, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
@@ -11,14 +10,11 @@ import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
 import { TOUCH, attachTouch } from './touch.js';
 
-let ME = 'me';                  // your dragon's id: 'me' in Practice, the id the server gave you in a room
+let ME = 'me';
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
 const MAX_PER_LEVEL = 8, MAX_BOTS = 12;
-const BOT_NAMES = ['Cog', 'Rivet', 'Gear', 'Piston', 'Bolt', 'Cam', 'Axle', 'Valve', 'Shaft', 'Lever', 'Pulley', 'Spring'];
-const BOT_COLORS = ['#4da3ff', '#7be26b', '#ffb33d', '#c57bff', '#ff6bd0', '#5af0e0', '#e0e05a', '#9a8cff', '#f0a0c8', '#8affc0', '#c0c0c0', '#d0a060'];
-const BOT_RESPAWN = 100;       // ticks (5 s) a dead bot waits before it comes back
+const BOT_RESPAWN = 100;
 const $ = (id) => document.getElementById(id);
-// The skill on E: name, HUD color and tooltip. Every number comes from sim.js, so a retune shows up here by itself.
 const sec = (ticks) => +(ticks * TICK_MS / 1000).toFixed(1);
 const SKILL_UI = {
   boost:  { name: 'Wing Boost',     color: '#b98cff', tip: `${sec(BOOST_TICKS)} s of x${BOOST_MULT} speed, a dash and a way out of a wall (ignores the wall slow)` },
@@ -34,30 +30,29 @@ const settings = loadSettings();
 const input = createInput(() => !screens.game.hidden);
 
 let state, dead, last, acc, raf;
-let bots = [];                 // { id, ai, level, wait } for each bot of the current practice game
+let bots = [];
 
 function show(name) {
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
 }
 
-// ---- settings screen ----
 const LOOK_KINDS = ['skin', 'gun', 'bullet', 'missile'];
-const mySkill = () => (SKILLS.includes(settings.skill) ? settings.skill : 'boost');   // an unknown saved id becomes Wing Boost
-const myLook = () => cleanLook(settings);        // unknown saved ids (or a manifest that did not load) become the defaults
+const mySkill = () => (SKILLS.includes(settings.skill) ? settings.skill : 'boost');
+const myLook = () => cleanLook(settings);
 const preview = () => { if (!screens.settings.hidden) drawLookPreview($('look-preview'), myLook(), settings.color); };
-onSpriteLoad(preview);                            // images load on first use: redraw when one arrives
+onSpriteLoad(preview);
 
 function openSettings() {
   $('set-name').value = settings.name;
   $('set-color').value = settings.color;
   $('set-glow').checked = settings.glow;
   const look = myLook();
-  for (const kind of LOOK_KINDS) {               // fill each picker from the manifest
+  for (const kind of LOOK_KINDS) {
     const el = $(`set-${kind}`);
     el.replaceChildren(...itemsOf(kind).map((i) => new Option(i.name, i.id)));
     el.value = look[kind];
   }
-  const sk = $('set-skill');                     // the one skill on E (takes effect when you spawn)
+  const sk = $('set-skill');
   sk.replaceChildren(...SKILLS.map((id) => new Option(SKILL_UI[id].name, id)));
   sk.value = mySkill();
   show('settings');
@@ -76,8 +71,6 @@ $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.check
 $('btn-settings').addEventListener('click', openSettings);
 $('btn-back').addEventListener('click', () => show('menu'));
 
-// ---- bots menu: how many bots of each level (0 to 8 each, 12 in all), saved with the other settings ----
-// Whatever is saved or typed becomes whole numbers inside those limits. The level you just edited keeps its number, the others are trimmed in order.
 function cleanBots(b, first) {
   const out = {};
   let left = MAX_BOTS;
@@ -104,25 +97,22 @@ $('set-battle').checked = settings.battle;
 $('set-battle').addEventListener('change', (e) => { settings.battle = e.target.checked; saveSettings(settings); });
 showBots();
 
-// ---- practice game ----
 function spawnMe() {
   addDragon(state, ME, settings.name, settings.color, myLook(), mySkill());
-  input.reset();                 // go straight until a key is pressed
+  input.reset();
   dead = false;
   $('dead').hidden = true;
 }
 
 function spawnBot(b, i) {
-  b.look ??= randomLook();       // each bot keeps its random look for the whole game
-  b.skill ??= botSkill(b.level);   // and one random skill of its level, kept across respawns
+  b.look ??= randomLook();
+  b.skill ??= botSkill(b.level);
   const d = addDragon(state, b.id, BOT_NAMES[i], BOT_COLORS[i], b.look, b.skill);
-  if (!d) return;                // no free spot right now: tick() tries again
+  if (!d) return;
   d.bot = b.level;
   b.wait = 0;
 }
 
-// The bots come from the menu (any mix of levels, all zeros = solo). With `battle` on, the zone starts first (spawns need it) and then the
-// control point is placed inside the next safe circle.
 function startPractice() {
   ME = 'me';
   state = createState(MAP.w, MAP.h, MAP.walls);
@@ -130,6 +120,7 @@ function startPractice() {
   const counts = cleanBots(settings.bots);
   bots = LEVEL_IDS.flatMap((level) => Array(counts[level]).fill(level)).map((level, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 }));
   clearFx();
+  hideRound();
   $('feed').replaceChildren();
   standingKey = '';
   show('game');
@@ -143,19 +134,18 @@ function startPractice() {
 }
 
 function leave() {
+  hideRound();
   if (conn) return closeRoom();
   input.reset();
   cancelAnimationFrame(raf);
   show('menu');
 }
 
-// The cursor as the sim wants it: the world point (every barrel shoots at it from its own block) and the angle from your head to it.
-// Nothing (keep the last aim) until the mouse has moved; no angle while the cursor sits on the head, where it is meaningless.
-const TOUCH_REACH = 10;           // world units ahead of the head that the aim stick points at (the barrels converge there)
+const TOUCH_REACH = 10;
 function aimInput(me) {
-  if (TOUCH) {                                         // phone: no cursor, the aim stick gives a direction
+  if (TOUCH) {
     const t = input.touchAim(), head = me.body[0];
-    if (!t) return { aim: me.angle };                  // thumb off: the barrels point where you fly
+    if (!t) return { aim: me.angle };
     const a = t.x === undefined ? me.angle : Math.atan2(t.y, t.x);
     return { aimX: head.x + Math.cos(a) * TOUCH_REACH, aimY: head.y + Math.sin(a) * TOUCH_REACH, aim: a };
   }
@@ -166,9 +156,10 @@ function aimInput(me) {
 }
 
 function tick() {
-  topUp(state);                  // shards and orbs back to their quota (shared with the room server)
+  if (!state.dragons[ME]) { spawnMe(); if (!state.dragons[ME]) return; }
+  topUp(state);
   const inputs = { [ME]: { angle: input.angle(), ...aimInput(state.dragons[ME]), fire: input.firing(), cast: input.casting(), skill: input.skilling() } };
-  bots.forEach((b, i) => {       // a dead bot comes back after BOT_RESPAWN ticks
+  bots.forEach((b, i) => {
     const d = state.dragons[b.id];
     if (!d || (!d.alive && ++b.wait > BOT_RESPAWN)) spawnBot(b, i);
     if (state.dragons[b.id]?.alive) inputs[b.id] = botInput(state, b.id, b.ai);
@@ -182,8 +173,6 @@ function tick() {
   }
 }
 
-// Banner lines at the top: "Cog killed Rivet" in the dragons' colors (no killer = "Rivet died"), "Rivet captured the point", and notes about the
-// zone and the point. Each fades after 5 s (CSS, the line removes itself). A line you are part of gets a frame. Names go in as text, never as HTML.
 const FEED_MAX = 5;
 function feedLine(parts, cls) {
   const feed = $('feed'), line = document.createElement('div');
@@ -197,21 +186,37 @@ const name = (text, color) => Object.assign(document.createElement('b'), { textC
 function feedEvent(e) {
   if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), ' killed ', name(e.v, e.vc)] : [name(e.v, e.vc), ' died'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
   else if (e.t === 'capture') feedLine([name(e.k, e.c), ' captured the point'], e.id === ME ? 'kill mine' : 'kill');
-  else if (e.t === 'zone') feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note');
+  else if (e.t === 'round') showRound(e);
+  else if (e.t === 'zone') { if (e.reset) hideRound(); feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note'); }
   else if (e.t === 'point') feedLine(['The control point moved'], 'kill note');
 }
 
-// Standing: every dragon in the game ranked by kills (then fewer deaths, then more shards), you highlighted. Rebuilt only when
-// the text changes. Hidden while you play alone. s.score keeps the numbers when a bot respawns.
+let roundTimer = 0;
+function hideRound() { clearTimeout(roundTimer); $('round').hidden = true; }
+function showRound(e) {
+  const mine = e.win === ME, top = e.board[0];
+  $('round-title').textContent = `Round ${e.n} over`;
+  $('round-win').textContent = !top ? 'Nobody was left' : mine ? 'You win!' : `${top.n} wins`;
+  $('round-board').replaceChildren(...e.board.map((r, i) => {
+    const li = document.createElement('li'), who = Object.assign(document.createElement('span'), { textContent: `${i + 1}. ${r.n}`, style: `color:${r.c}` });
+    li.className = r.id === ME ? 'me' : '';
+    li.append(who, Object.assign(document.createElement('span'), { textContent: `${r.k} / ${r.d}` }));
+    return li;
+  }));
+  $('round-next').textContent = `Next round in ${Math.round((ROUND_PAUSE * TICK_MS) / 1000)} s: everybody starts again at level 0`;
+  $('round').hidden = false;
+  clearTimeout(roundTimer);
+  roundTimer = setTimeout(hideRound, ROUND_PAUSE * TICK_MS + 1500);
+}
+
 let standingKey = '';
 const STANDING_ROWS = 8;
 function standing() {
-  const rows = Object.entries(state.dragons).map(([id, d]) => ({ id, d, ...{ kills: 0, deaths: 0 }, ...state.score[id] }))
-    .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.d.frags - a.d.frags);
+  const rows = ranking(state).map((r) => ({ id: r.d.id, d: r.d, kills: r.kills, deaths: r.deaths }));
   const key = JSON.stringify(rows.map((r) => [r.id, r.kills, r.deaths, r.d.alive]));
   if (key === standingKey) return;
   standingKey = key;
-  const el = $('standing'), top = rows.slice(0, STANDING_ROWS), mine = rows.find((r) => r.id === ME);   // with many bots only the top rows show, you are always in
+  const el = $('standing'), top = rows.slice(0, STANDING_ROWS), mine = rows.find((r) => r.id === ME);
   el.hidden = rows.length < 2;
   el.replaceChildren(...(!mine || top.includes(mine) ? top : [...top.slice(0, STANDING_ROWS - 1), mine]).map((r) => {
     const row = document.createElement('div');
@@ -223,10 +228,6 @@ function standing() {
   }));
 }
 
-// Weapon slots under the HUD: icon tile, a value and a small line under it (with the weapon's range).
-// All numbers are counted from the dragon's blocks (statsOf). Gun = barrels, Rapid = fire rate, Shield = head shield HP
-// (refills after a quiet moment), Missile = count + cooldown, Core = online or missing, the skill on E = ready / running / cooldown
-// (it is one slot: the icon, color and tooltip follow the equipped skill).
 function weaponBar(me) {
   const set = (id, value, sub, fill) => {
     const el = $(`w-${id}`);
@@ -242,7 +243,7 @@ function weaponBar(me) {
   const core = hasCore(me);
   set('core', core ? 'online' : 'no core', core ? 'powers shield refill + skill' : 'no skill, no refill: next orb grows one', core ? 1 : 0);
   const ui = SKILL_UI[me.equip], slot = $('w-skill'), idle = me.scd <= 0;
-  if (slot.dataset.skill !== me.equip) {         // the equipped skill changed (a respawn): new icon, color and tooltip
+  if (slot.dataset.skill !== me.equip) {
     slot.dataset.skill = me.equip;
     slot.title = `${ui.name} (E): ${ui.tip}. ${sec(SKILL_CD[me.equip])} s cooldown. Needs a core`;
     slot.querySelector('img').src = `assets/icons/${me.equip}.svg`;
@@ -255,14 +256,12 @@ function weaponBar(me) {
   set('missile', `x${st.missiles}/${MAX_MISSILES}`, ready ? `ready, range ${WEAPONS.missile.range}` : `${secs(me.mcd)} s`, ready ? 1 : 1 - me.mcd / MISSILE_CD);
 }
 
-// The pill at the top: the zone (phase, time to the next step, storm damage) and the control point (who holds it, how full, contested).
-// The game gets a red pulse (.in-storm) while your head is outside the safe circle.
 const mmss = (ticks) => { const s = Math.ceil(ticks * TICK_MS / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function zoneBar(me) {
   const z = state.zone, pt = state.point, parts = [];
   if (z) {
     const n = `${Math.min(z.phase + 1, ZONE_PHASES.length)}/${ZONE_PHASES.length}`;
-    parts.push(z.stage === 'wait' ? `Zone ${n}: closes in ${mmss(z.t)}` : z.stage === 'shrink' ? `Zone ${n}: CLOSING ${mmss(z.t)}, storm ${z.dps}/s` : `Last zone, new round in ${mmss(z.t)}`);
+    parts.push(z.stage === 'wait' ? `Zone ${n}: closes in ${mmss(z.t)}` : z.stage === 'shrink' ? `Zone ${n}: CLOSING ${mmss(z.t)}, storm ${z.dps}/s` : z.stage === 'hold' ? `Last zone, round ends in ${mmss(z.t)}` : `Round over, next round in ${mmss(z.t)}`);
   }
   if (pt) parts.push(pt.wait > 0 ? 'Point: captured, moving soon' : `Point: ${pt.owner ? `${state.dragons[pt.owner]?.name ?? '?'} ${Math.round((100 * pt.p) / POINT_TICKS)}%` : 'free'}${pt.n > 1 ? ' (contested)' : ''}`);
   $('zone').hidden = !parts.length;
@@ -272,18 +271,18 @@ function zoneBar(me) {
 
 function frame(now) {
   let alpha;
-  if (conn) {                         // a room: the server runs the game, the buffer gives the picture slid between two snapshots
+  if (conn) {
     const f = buf.frame(now);
     if (f) { state = f.state; alpha = f.alpha; }
   } else {
-    acc += Math.min(now - last, 250);   // cap so a background tab does not fast-forward
+    acc += Math.min(now - last, 250);
     last = now;
     while (acc >= TICK_MS && !dead) { tick(); acc -= TICK_MS; }
     if (dead) acc = 0;
     alpha = acc / TICK_MS;
   }
   const me = state?.dragons[ME];
-  if (!me) { $('hud').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }   // a room, and your dragon is not in a snapshot yet
+  if (!me) { $('hud').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }
   draw(ctx, canvas, state, ME, alpha, settings.glow, input.mouse());
   if (conn) $('dead').hidden = me.alive;
   const hpFrac = me.alive ? Math.max(0, me.body[0].hp / me.body[0].max) : 0;
@@ -300,10 +299,8 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
 }
 
-// ---- rooms (Phase 3): the server owns the game, this side sends inputs and draws what comes back (net.js) ----
-// Flow: Create / Join -> connect -> `joined` (your id) -> `lobby` (roster, host) -> host presses Start -> `start` -> snapshots every tick.
-let conn = null;                  // the room connection, null while you play Practice
-let sender = 0;                   // interval that sends your input
+let conn = null;
+let sender = 0;
 const WS_URL = serverUrl();
 const buf = createBuffer((events) => { addEvents(events); events.forEach(feedEvent); });
 const netMsg = (text) => { $('net-msg').textContent = text; };
@@ -316,11 +313,12 @@ function openRoom(first) {
     open() { netMsg(''); conn.send(first); },
     waiting(n) { netMsg(`Waking the server... (try ${n + 1})`); },
     message: onNet,
-    close(wasOpen) { closeRoom(wasOpen ? 'Lost the connection to the server' : 'Could not reach the server'); },
+    close(wasOpen) { closeRoom(wasOpen ? 'Lost the connection to the server. Press Play Online to join again.' : `Could not reach the server at ${WS_URL}. Check SERVER_URL in public/config.js against your Render address.`); },
   });
 }
 
 function closeRoom(msg = '') {
+  hideRound();
   conn?.close();
   conn = null;
   clearInterval(sender);
@@ -338,7 +336,6 @@ function onNet(m) {
   else if (m.t === 'error') closeRoom(m.msg);
 }
 
-// The lobby: room code, invite link, who is in. Only the host sees Start (and the zone checkbox). Once the match runs this only keeps the roster fresh.
 function lobbyScreen(m) {
   if (m.started) return;
   const link = `${location.origin}${location.pathname}?room=${m.room}`, host = m.host === ME;
@@ -363,13 +360,14 @@ function startOnline(m) {
   dead = false;
   standingKey = '';
   clearFx();
+  hideRound();
   $('feed').replaceChildren();
   $('dead').hidden = true;
   show('game');
   resize(canvas);
   input.reset();
   clearInterval(sender);
-  sender = setInterval(sendInput, TICK_MS);       // an interval, not the frame loop: a background tab keeps (slowly) reporting that you let go of the keys
+  sender = setInterval(sendInput, TICK_MS);
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
 }
@@ -380,14 +378,14 @@ function sendInput() {
   conn?.send({ t: 'input', angle: r2(input.angle()), aim: r2(a.aim), aimX: r2(a.aimX), aimY: r2(a.aimY), fire: input.firing(), cast: input.casting(), skill: input.skilling() });
 }
 
-// menu wiring: the buttons need a server address (config.js, or the same host on port 8080 over plain http)
 const code = () => $('join-code').value.trim().toUpperCase();
 const joinReady = () => { $('btn-join').disabled = !WS_URL || code().length !== 6; };
-$('btn-create').disabled = $('join-code').disabled = !WS_URL;
-$('btn-create').title = $('btn-join').title = WS_URL ? '' : 'No server address: set SERVER_URL in public/config.js';
+$('btn-hotpot').disabled = $('btn-create').disabled = $('join-code').disabled = !WS_URL;
+$('btn-hotpot').title = $('btn-create').title = $('btn-join').title = WS_URL ? '' : 'No server address: set SERVER_URL in public/config.js';
 $('join-code').addEventListener('input', () => { $('join-code').value = code(); joinReady(); });
-$('join-code').value = (new URLSearchParams(location.search).get('room') ?? '').slice(0, 6).toUpperCase();   // an invite link fills the code in
+$('join-code').value = (new URLSearchParams(location.search).get('room') ?? '').slice(0, 6).toUpperCase();
 joinReady();
+$('btn-hotpot').addEventListener('click', () => openRoom({ t: 'hotpot', ...profile() }));
 $('btn-create').addEventListener('click', () => openRoom({ t: 'create', ...profile() }));
 $('btn-join').addEventListener('click', () => openRoom({ t: 'join', room: code(), ...profile() }));
 $('btn-start').addEventListener('click', () => conn?.send({ t: 'start', battle: $('lobby-battle').checked }));
@@ -396,23 +394,22 @@ const btnCopyLabel = TOUCH && navigator.share ? 'Share link' : 'Copy link';
 $('btn-copy').textContent = btnCopyLabel;
 $('btn-copy').addEventListener('click', async () => {
   try {
-    if (TOUCH && navigator.share) await navigator.share({ title: 'Dragoon', text: 'Join my Dragoon room', url: $('lobby-link').value });   // the phone's own share sheet (WhatsApp, Messenger...)
+    if (TOUCH && navigator.share) await navigator.share({ title: 'Dragoon', text: 'Join my Dragoon room', url: $('lobby-link').value });
     else { await navigator.clipboard.writeText($('lobby-link').value); $('btn-copy').textContent = 'Copied'; }
-  } catch { $('lobby-link').select(); }   // no clipboard on plain http: the link is selected, copy it by hand
+  } catch { $('lobby-link').select(); }
   setTimeout(() => { $('btn-copy').textContent = btnCopyLabel; }, 1500);
 });
-if (WS_URL) fetch(WS_URL.replace(/^ws/, 'http') + '/health', { mode: 'no-cors' }).catch(() => {});   // wakes a sleeping free host while you set up
+if (WS_URL) fetch(WS_URL.replace(/^ws/, 'http') + '/health', { mode: 'no-cors' }).catch(() => {});
 
-// Phones: fullscreen + landscape when a game starts (needs a tap, so it hangs on the buttons; iPhone Safari has no fullscreen, add the page to the Home Screen instead)
 function goFullscreen() {
   if (!TOUCH || document.fullscreenElement) return;
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
 }
 attachTouch($('game'), input);
-for (const id of ['btn-practice', 'btn-create', 'btn-join']) $(id).addEventListener('click', goFullscreen);
+for (const id of ['btn-practice', 'btn-hotpot', 'btn-create', 'btn-join']) $(id).addEventListener('click', goFullscreen);
 $('btn-practice').addEventListener('click', startPractice);
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);
 window.addEventListener('resize', () => resize(canvas));
-loadLooks();                     // fetch the sprite manifest; the pickers fill when Settings opens
+loadLooks();

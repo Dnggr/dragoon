@@ -1,4 +1,3 @@
-// Phase 3 tests: snapshot format, room server (real sockets), pickup deltas, interpolation. Run: node tools/test-net.mjs (needs `npm install` for ws).
 import WebSocket from 'ws';
 import { createState, addDragon, startZone, startObjective, step } from '../public/shared/sim.js';
 import { MAP } from '../public/shared/map.js';
@@ -11,7 +10,6 @@ let failed = 0;
 const ok = (cond, name) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) failed++; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- snapshot round trip: what the client decodes matches the sim (to the 2 decimals) ----
 {
   const s = createState(MAP.w, MAP.h, MAP.walls);
   startZone(s); startObjective(s); topUp(s);
@@ -26,14 +24,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(snap.adds.length === s.pickups.length && snap.gone.length === 0, 'the first snapshot adds every pickup');
   ok(snap.zone && snap.point, 'zone and point are sent');
   ok(JSON.stringify(raw).length < 40000, `first snapshot ${JSON.stringify(raw).length} B`);
-  da.body[0].hp = 0;                                       // a death: dead dragon is two numbers, score appears
+  da.body[0].hp = 0;
   advance(room, {});
   const s2 = decode(JSON.parse(JSON.stringify(snapshotOf(room))));
   ok(s2.dragons.a.alive === false && s2.score?.a?.deaths === 1, 'death: [id, 0] and the score is sent');
   ok(s2.events.some((e) => e.t === 'kill'), 'kill event travels');
 }
 
-// ---- server over real sockets ----
 const srv = await startServer({ port: 0 });
 const url = `ws://localhost:${srv.port}`;
 const open = () => new Promise((res) => { const ws = new WebSocket(url), msgs = []; ws.on('message', (d) => msgs.push(JSON.parse(d))); ws.on('open', () => res({ ws, msgs, send: (o) => ws.send(JSON.stringify(o)), last: (t) => msgs.findLast((m) => m.t === t) })); });
@@ -60,13 +57,11 @@ ok(snaps.length >= 18 && snaps.length <= 26, `about 20 snapshots a second (${sna
 ok(snaps.every((m, i) => !i || m.k === snaps[i - 1].k + 1), 'ticks are consecutive');
 ok(B.last('start') && B.msgs.filter((m) => m.t === 's').length > 15, 'the other player gets the start and the snapshots too');
 
-// pickup deltas rebuild the server's pickups exactly
 const room = srv.rooms.get(code);
 const mine = new Map();
 for (const m of A.msgs.filter((m) => m.t === 's')) { for (const id of m.pr) mine.delete(id); for (const p of m.pa) mine.set(p[0], p); }
 ok(mine.size === room.known.size && [...room.known.values()].every((id) => mine.has(id)), `pickup deltas rebuild the list (${mine.size})`);
 
-// input moves the dragon; garbage does not crash
 const dragA = () => room.state.dragons[A.last('joined').id], h0 = { ...dragA().body[0] };
 A.ws.send('not json'); A.ws.send('[]'); A.ws.send('{"t":"input","angle":{"x":1}}');
 A.send({ t: 'input', angle: 0, fire: true, aimX: 1e99, aimY: 'x' });
@@ -81,7 +76,6 @@ await wait(150);
 ok(F.ws.readyState !== 1, 'an oversize message closes that socket');
 ok((await fetch(`http://localhost:${srv.port}/health`)).status === 200, 'server alive after abuse, /health answers');
 
-// respawn only when dead; late join gets the pickups; host migrates
 const B2 = B.last('joined').id;
 B.send({ t: 'respawn' });
 await wait(100);
@@ -110,7 +104,6 @@ await wait(200);
 ok(srv.rooms.size === 0, 'an empty room is deleted');
 await srv.close();
 
-// ---- interpolation buffer with made-up snapshots ----
 {
   const fired = [];
   const buf = createBuffer((e) => fired.push(...e));
@@ -127,13 +120,26 @@ await srv.close();
   const bl = f.state.bullets[0];
   ok(bl && Math.abs((bl.x - bl.px) - 0.6) < 1e-9, 'a bullet slides to its place in the next snapshot');
   ok(f.state.pickups.length === 1, 'pickup delta waits until the picture reaches its tick');
-  const f2 = buf.frame(performance.now() + 1000);          // a second later: the picture has caught up with the newest snapshot
+  const f2 = buf.frame(performance.now() + 1000);
   ok(f2.state.pickups.length === 0 && fired.length === 1, 'then the pickup is gone and the event fires once');
-  buf.push(msg(7, 100, 100));                              // a jump of 94 units = a respawn, not a drive
+  buf.push(msg(7, 100, 100));
   const f3 = buf.frame(performance.now() + 2000), h3 = f3.state.dragons.p1.body[0];
   ok(Math.abs(h3.x - h3.px) < 1.1, 'a big jump is not slid across the map');
   buf.reset();
   ok(buf.frame(1) === null, 'an empty buffer draws nothing');
+}
+
+{
+  const fired = [];
+  const buf = createBuffer((e) => fired.push(...e));
+  buf.reset([]);
+  const msg = (k, extra) => ({ t: 's', k, d: [], b: [], m: [], pa: [], pr: [], z: null, p: null, ev: [{ t: 'boom', k }], ...extra });
+  for (let k = 1; k <= 3000; k++) buf.push(msg(k, k === 100 ? { sc: { a: { kills: 7, deaths: 0 } }, pr: [99] } : k % 2 ? { pa: [[k, 5, 5, 0, '#fff']] } : { pr: [k - 1] }));
+  buf.push(msg(3001, { pa: [[3001, 6, 6, 0, '#fff']] }));
+  const f = buf.frame(performance.now() + 1000);
+  ok(f.state.pickups.length === 1 && f.state.pickups[0].id === 3001, 'hidden tab: the pickups come out right after 3000 unseen snapshots');
+  ok(f.state.score.a?.kills === 7, 'hidden tab: a score that arrived while hidden is not lost');
+  ok(fired.length <= 200, `hidden tab: the old effects are not replayed in one burst (${fired.length} of 3001)`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

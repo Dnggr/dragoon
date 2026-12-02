@@ -16,7 +16,6 @@
 const out = document.getElementById('out'), colorEl = document.getElementById('color');
 const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 
-// same trick as tint() in render.js: multiply by the color, then cut the transparent corners off again
 function tint(img, color, w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -43,8 +42,7 @@ function draw() {
     const head = imgs[s.head], body = imgs[s.body];
     if (!head) continue;
     chain.append(cv(head, 76, 76, true));
-    for (let i = 0; i < 4; i++) { const c = cv(body, 56, 56, true); c.style.marginTop = i ? '-8px' : '-14px'; chain.append(c); }   // body blocks overlap a little, like the real chain
-    // the two eyes render.js draws over the head
+    for (let i = 0; i < 4; i++) { const c = cv(body, 56, 56, true); c.style.marginTop = i ? '-8px' : '-14px'; chain.append(c); }
     const hc = chain.firstChild.getContext('2d');
     for (const x of [17.2, 46.8]) { hc.fillStyle = '#fff'; hc.beginPath(); hc.arc(x * 76 / 64, 17.2 * 76 / 64, 8 * 76 / 64, 0, 7); hc.fill(); hc.fillStyle = '#000'; hc.beginPath(); hc.arc(x * 76 / 64, 17.2 * 76 / 64 - 2, 4 * 76 / 64, 0, 7); hc.fill(); }
     card(row, s.name, chain);

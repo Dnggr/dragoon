@@ -5,7 +5,7 @@ All numbers live as constants at the top of `public/shared/sim.js` so they can b
 Units: 1 unit is about one body-segment width.
 
 ## Core loop
-- Guest enters name + color, joins a room, plays. Last dragon alive wins. CONFIRMED (rooms/win: PROPOSED)
+- Guest enters name + color, joins a room (or the public Hotpot, see Rounds and Hotpot) and plays. A round ends when the last circle has held; the top of the standing wins (Session 21, replaces "last dragon alive wins": dragons respawn, so there is never a last one). CONFIRMED (rooms), PROPOSED (the win rule)
 - Only the CAMERA and the SNAKE MOVEMENT are copied from slither.io. The look is not: dragons are SQUARE blocks like the sketch, not circles. CONFIRMED
 - The dragon always moves forward; WASD (or arrows) sets the direction it turns toward: W up, A left, S down, D right, diagonals by holding two keys, no key = keep heading. The mouse is NOT used for steering. CONFIRMED
 - Longer dragons turn slower. PROPOSED
@@ -105,7 +105,7 @@ Below 10 blocks a dragon turns faster (up to +1.0 rad/s for a lone head) and its
 
 ## Zone and control point (built, Session 18, numbers PROPOSED, `ZONE_PHASES` / `POINT_*` in `sim.js`)
 - Zone (the PUBG blue zone): a safe circle covers the map at the start and shrinks in 5 phases. Each phase first shows the next circle (white ring) for a wait, then the edge closes onto it. Outside is the storm: a head outside takes damage per second, 2, 4, 7, 11, 16 for the phases (the closing circle's tier), the head shield soaks it, nobody gets a kill for it.
-- Timeline (seconds, wait + shrink): radius 85 (45 + 30), 55 (35 + 25), 32 (30 + 20), 18 (25 + 20), 9 (20 + 15), then the last circle holds 30 s and a new round starts at full size. About 4.5 minutes to the last circle.
+- Timeline (seconds, wait + shrink): radius 85 (45 + 30), 55 (35 + 25), 32 (30 + 20), 18 (25 + 20), 9 (20 + 15), then the last circle holds 30 s, the round ends (results for 10 s, see Rounds and Hotpot) and a new round starts at full size. About 4.5 minutes to the last circle, about 5 minutes of play per round.
 - Dragons respawn and pickups spawn inside the NEXT circle. Pickup quotas scale with the circle's share of the map, so the last circle is not flooded.
 - Control point: one at a time, radius 5, placed on open ground inside the next circle. A head alone on it fills a bar in 5 s (someone else's progress drains first, 2 per tick), two or more heads freeze it, an empty point drains slowly. Captured: the holder gets 10 shards (one level) and 3 module orbs drop on the point (the holder sitting on it usually eats the first ones), the point rests 5 s, then jumps. A point left outside a new next circle jumps inside it.
 - Why it is built this way: with orbs thinned to a quarter and caps tied to level, the point is one of the few places to get a level and modules in bulk, so the fights happen there.
@@ -199,3 +199,8 @@ Older numbers, measured in 60 headless 1v1 duels per pairing (base kit, small ar
 
 ## Looks (cosmetic, built in Session 13)
 Each dragon has a skin (head + body image), a gun sprite, a bullet sprite and a missile sprite, chosen in Settings (preview included), picked at random for bots. They change nothing in play: same hitbox, range and damage. Skins are multiplied by the dragon's color. The bundle is described in `public/assets/sprites/manifest.json` (16 skins + classic, 13 guns + cannon, 12 bullets + classic, 8 missiles + classic).
+
+## Rounds and Hotpot (built, Session 21, PROPOSED, `ROUND_PAUSE` in `sim.js`, `HOTPOT_*` in `server/server.js`)
+- Win: the round ends when the last circle has held its 30 s. The winner is the top of the standing (kills, then fewer deaths, then more shards: `ranking` in `sim.js`, the same rule as the list on screen). Alone, you win by surviving. A game with the zone off (Practice, checkbox) has no rounds and never ends.
+- What happens next: the results show for 10 s (winner, top 5 with kills / deaths, the storm is off), then a NEW ROUND: score, loot, bullets and mines are wiped, the zone starts over at full size and EVERY dragon (the dead too) respawns as a fresh level 0 dragon with its name, color, look, skill and bot level. Nothing carries over, so the winner has no head start and no crown. Parked: a rounds-won counter, a crown, keeping a bonus for the winner.
+- Hotpot (the hot pot: everybody in one pot): one public arena, no code, no lobby, no host. Play Online puts you in it at once. 8 dragons in all: bots (any level, same rules as Practice) fill the seats the humans leave empty, a human arriving makes the newest bot leave, up to 12 humans (then no bots). Zone and control point always on, rounds loop forever. Dead? press Respawn. It exists while one human is in it; the next visitor starts a fresh pot. Private rooms (Create / Join with a code, up to 4 humans, host presses Start) stay as they are, without bots.

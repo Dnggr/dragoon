@@ -1,6 +1,3 @@
-// How big are the snapshots? Runs real rooms (the server's own advance + snapshotOf) with Hard bots standing in for players and reports
-// bytes per snapshot as plain JSON, deflated one by one, and deflated as one stream (what permessage-deflate does with context takeover).
-// Usage: node tools/measure-snap.mjs [minutes=2]. Dev only, needs no network.
 import zlib from 'node:zlib';
 import { createState, addDragon, startZone, startObjective, TICK_MS } from '../public/shared/sim.js';
 import { MAP } from '../public/shared/map.js';
@@ -22,7 +19,7 @@ async function run(players, battle, stress = false) {
     const d = addDragon(s, id, id, '#e8453c', undefined, 'boost');
     if (!d) return;
     bots[id] ??= newBot('hard');
-    if (stress) {                                  // worst case: a 40 block dragon with 4 gun blocks and the triggers held down
+    if (stress) {
       const tail = d.body.at(-1);
       for (let i = 0; d.body.length < 40; i++) d.body.push({ x: tail.x, y: tail.y, px: tail.px, py: tail.py, hp: 70, max: 70, type: i < 4 ? 'gun' : 'plate' });
     }
@@ -33,10 +30,10 @@ async function run(players, battle, stress = false) {
   const raw = [], each = [], flowing = [];
   let first = 0;
   for (let t = 0; t < TICKS; t++) {
-    for (let i = 0; i < players; i++) if (!s.dragons[`p${i}`]?.alive) spawn(`p${i}`);      // a dead player respawns at once, like a player pressing the button
+    for (let i = 0; i < players; i++) if (!s.dragons[`p${i}`]?.alive) spawn(`p${i}`);
     advance(room, Object.fromEntries(Object.keys(bots).filter((id) => s.dragons[id]?.alive).map((id) => [id, stress ? { ...botInput(s, id, bots[id]), fire: true, cast: true } : botInput(s, id, bots[id])])));
     const data = JSON.stringify(snapshotOf(room));
-    if (!t) { first = data.length; continue; }                      // the first one carries every pickup: counted apart
+    if (!t) { first = data.length; continue; }
     raw.push(data.length);
     each.push(zlib.deflateRawSync(data).length);
     const before = streamBytes;

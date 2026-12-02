@@ -6,7 +6,7 @@
   "description": "Dragoon: browser multiplayer dragon game. The client in public/ is static, server/ is the room server.",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node tools/test-modules.mjs && node tools/test-net.mjs"
+    "test": "node tools/test-modules.mjs && node tools/test-net.mjs && node tools/test-hotpot.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

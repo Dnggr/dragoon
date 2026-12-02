@@ -1,13 +1,10 @@
-// Corner minimap: floor zone colors, walls, border, the visible area, and your own dragon.
-// Enemies are not shown on purpose (walls are for hiding behind, see the sketch). Never changes the state.
 import { ZONES } from './shared/map.js';
 import { TOUCH } from './touch.js';
 
-const PX = 2;                         // pixels per world unit in the pre-rendered layer
+const PX = 2;
 const MARGIN = 12;
 let layer, layerKey;
 
-// Zones + walls never change during a match, so they are painted once.
 function buildLayer(state) {
   const c = document.createElement('canvas');
   c.width = state.w * PX;
@@ -29,18 +26,17 @@ function buildLayer(state) {
   return c;
 }
 
-// me = the player's dragon (or undefined), head = its interpolated head position, view = visible world rectangle.
 export function drawMinimap(ctx, W, H, state, me, head, view) {
   if (layerKey !== `${state.w}x${state.h}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}`; }
   const mw = TOUCH ? Math.min(130, Math.max(84, W * 0.13)) : Math.min(240, Math.max(140, W * 0.18)), mh = mw * state.h / state.w;
-  const x = TOUCH ? (W - mw) / 2 : W - mw - MARGIN, y = H - mh - (TOUCH && H > W ? 150 : MARGIN);   // on a phone both thumbs own the bottom corners: bottom center (held above the sticks when the screen is tall)
+  const x = TOUCH ? (W - mw) / 2 : W - mw - MARGIN, y = H - mh - (TOUCH && H > W ? 150 : MARGIN);
   const mx = (wx) => x + (wx / state.w) * mw, my = (wy) => y + (wy / state.h) * mh;
 
   ctx.globalAlpha = 0.9;
   ctx.drawImage(layer, x, y, mw, mh);
   ctx.globalAlpha = 1;
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#e8453c';        // same red as the map border
+  ctx.strokeStyle = '#e8453c';
   ctx.strokeRect(x, y, mw, mh);
 
   ctx.save();
@@ -48,7 +44,7 @@ export function drawMinimap(ctx, W, H, state, me, head, view) {
   ctx.rect(x, y, mw, mh);
   ctx.clip();
   const z = state.zone, pt = state.point, k = mw / state.w;
-  if (z) {                                     // the storm outside the safe circle, and a white ring on the next circle
+  if (z) {
     ctx.fillStyle = 'rgba(255,40,70,0.35)';
     ctx.beginPath();
     ctx.rect(x, y, mw, mh);
@@ -66,7 +62,7 @@ export function drawMinimap(ctx, W, H, state, me, head, view) {
       ctx.stroke();
     }
   }
-  if (pt && pt.wait === 0) {                   // the control point: a gold ring (orange when contested)
+  if (pt && pt.wait === 0) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = pt.n > 1 ? '#ff9a2e' : '#ffd24d';
     ctx.beginPath();
@@ -74,9 +70,9 @@ export function drawMinimap(ctx, W, H, state, me, head, view) {
     ctx.stroke();
   }
   ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';   // what the camera shows right now
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
   ctx.strokeRect(mx(view.x), my(view.y), (view.w / state.w) * mw, (view.h / state.h) * mh);
-  if (me?.alive) {                             // your head: a triangle pointing the way you fly
+  if (me?.alive) {
     ctx.translate(mx(head.x), my(head.y));
     ctx.rotate(me.angle);
     ctx.fillStyle = me.color;

@@ -16,7 +16,7 @@ Use browser/platform features first: Canvas 2D, `requestAnimationFrame`, keyboar
 2. Never add unrequested abstractions, wrapper classes, or speculative future-proofing.
 3. Keep functions flat, short, and readable. Avoid complex design patterns when a simple conditional or loop works.
 4. Push back briefly if a request adds unnecessary scope.
-5. Mark deliberate shortcuts with `// ponytail: <reason>`.
+5. Code files carry NO comments (user rule, Session 22). Record a deliberate shortcut as a `ponytail: <reason>` line in the session log of `docs/AI_ACTIVITY.md` instead.
 
 ## Manual commands
 - `ponytail lite`: Build what was asked, then add a 1-line note showing a simpler alternative.
@@ -24,7 +24,7 @@ Use browser/platform features first: Canvas 2D, `requestAnimationFrame`, keyboar
 - `ponytail ultra`: Shortest possible implementation, cut any unnecessary scope.
 - `ponytail review`: Audit pasted code for bugs, security issues, and over-engineering.
 - `ponytail audit`: Scan pasted files for dead code, security holes, and risky logic.
-- `ponytail debt`: List all `shortcut:` / `ponytail:` comments as a technical debt summary.
+- `ponytail debt`: List all `ponytail:` lines in `docs/AI_ACTIVITY.md` as a technical debt summary.
 - `ponytail off`: Return to normal assistant behavior.
 
 ## Delivery rules

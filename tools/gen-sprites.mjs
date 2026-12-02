@@ -1,9 +1,3 @@
-// Generates the Dragoon sprite bundle (all CC0, own work) into public/assets/sprites/{skins,guns,bullets,missiles} + manifest.json.
-// Run from the repo root: node tools/gen-sprites.mjs   (no dependencies, output is deterministic)
-// Conventions (same as the game's existing sprites): every image points UP (front / muzzle / nose at the top).
-//  - skins: 64x64 head + body block, pale on purpose so render.js can multiply them by the dragon's color (like tankBody_sand.png)
-//  - guns: 30x60, muzzle up, base at the bottom (drawn from the block center), NOT tinted
-//  - bullets: 12x32, pale, tinted by the owner's color; missiles: 16x56, fixed colors, NOT tinted
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const OUT = 'public/assets/sprites';
@@ -11,13 +5,11 @@ const INK = '#14171f', D = '#2b2e38';
 for (const d of ['skins', 'guns', 'bullets', 'missiles']) mkdirSync(`${OUT}/${d}`, { recursive: true });
 const write = (path, svg) => writeFileSync(`${OUT}/${path}`, svg.trim() + '\n');
 
-function rng(seed) {                       // mulberry32, so the camo / circuit / facets never change between runs
+function rng(seed) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const f = (n) => +n.toFixed(2);
 
-// ---------------- skins ----------------
-// A pattern fills the box { x0, y0, x1, y1 } (body: the whole block, head: its lower half). Dark marks only, plus white highlights, so the tint stays readable.
 const P = {
   scale: ({ x0, y0, x1, y1 }) => { let s = ''; for (let r = 0, y = y0 + 4; y < y1 + 9; r++, y += 8) for (let x = x0 - 4 + (r % 2) * 5; x < x1 + 5; x += 10) s += `<path d="M${x} ${y}a5 5 0 0 0 10 0" fill="#000" fill-opacity=".07" stroke="${D}" stroke-opacity=".8" stroke-width="1.3"/>`; return s; },
   plate: ({ x0, y0, x1, y1 }) => { const h = (y1 - y0) / 3; let s = ''; for (let i = 0; i < 3; i++) { const y = y0 + i * h; s += `<rect x="${x0 + 2}" y="${f(y + 1.5)}" width="${x1 - x0 - 4}" height="${f(h - 3)}" rx="2" fill="#000" fill-opacity="${[.04, .12, .06][i]}" stroke="${D}" stroke-opacity=".75" stroke-width="1.2"/><circle cx="${x0 + 6}" cy="${f(y + h / 2)}" r="1.5" fill="${D}"/><circle cx="${x1 - 6}" cy="${f(y + h / 2)}" r="1.5" fill="${D}"/>`; } return s; },
@@ -42,13 +34,13 @@ const defs = (tone) => `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"
 const svg64 = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">${inner}</svg>`;
 const hi = (d) => `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>`;
 
-const SHAPES = {   // head base outlines; all start at y 12 so the crown has room above, all cover the eye zones
+const SHAPES = {
   round: { d: 'M6 28Q6 12 22 12H42Q58 12 58 28V50Q58 62 46 62H18Q6 62 6 50Z', hi: 'M10 30Q10 17 22 16H36' },
   square: { d: 'M6 17Q6 12 11 12H53Q58 12 58 17V57Q58 62 53 62H11Q6 62 6 57Z', hi: 'M10 19Q10 16 13 16H36' },
   chamfer: { d: 'M6 20L14 12H50L58 20V62H6Z', hi: 'M10 22L16 16H36' },
   shield: { d: 'M6 20Q6 12 14 12H50Q58 12 58 20L51 62H13Z', hi: 'M10 21Q10 16 15 16H36' },
 };
-const CROWNS = {   // [behind the head, over the head]
+const CROWNS = {
   horns: [`<path d="M12 22Q-1 15 3 1Q13 7 19 14zM52 22Q65 15 61 1Q51 7 45 14z" fill="url(#g)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`, ''],
   spike: [`<path d="M26 14L32 0L38 14z" fill="url(#g)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`, `<path d="M32 3V13" stroke="#fff" stroke-opacity=".7" stroke-width="1.4"/>`],
   crest: [`<path d="M22 15Q26 1 32 0Q38 1 42 15z" fill="url(#g)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`, `<path d="M28 13Q30 6 32 4M36 13Q34 6 32 4" fill="none" stroke="${D}" stroke-opacity=".6" stroke-width="1.2"/>`],
@@ -59,7 +51,7 @@ const CROWNS = {   // [behind the head, over the head]
   plume: [`<g fill="url(#g)" stroke="${INK}" stroke-width="1.8"><ellipse cx="32" cy="8" rx="3.4" ry="9" transform="rotate(-28 32 14)"/><ellipse cx="32" cy="8" rx="3.4" ry="9" transform="rotate(28 32 14)"/><ellipse cx="32" cy="7" rx="3.6" ry="10"/></g>`, ''],
 };
 
-const SKINS = [   // id, name, pattern, head shape, crown, tone
+const SKINS = [
   ['scale', 'Scale', 'scale', 'round', 'horns', 'cream'], ['plate', 'Plate', 'plate', 'square', 'visor', 'cool'],
   ['bone', 'Bone', 'bone', 'shield', 'ram', 'warm'], ['ember', 'Ember', 'ember', 'chamfer', 'crest', 'warm'],
   ['frost', 'Frost', 'frost', 'chamfer', 'spike', 'cool'], ['toxic', 'Toxic', 'toxic', 'round', 'fangs', 'cream'],
@@ -77,7 +69,7 @@ for (const [id, name, pat, shape, crown, tone] of SKINS) {
 <rect x="5" y="5" width="54" height="54" rx="9" fill="url(#g)"/><g clip-path="url(#c)">${P[pat](body)}</g>
 <rect x="5" y="5" width="54" height="54" rx="9" fill="none" stroke="${INK}" stroke-width="2.4"/>${hi('M10 17Q10 10 17 10H34')}`));
   const S = SHAPES[shape], [behind, over] = CROWNS[crown];
-  const sock = (x) => `<circle cx="${x}" cy="17.2" r="10.5" fill="${INK}" fill-opacity=".85"/>`;   // render.js draws the two eyes over these
+  const sock = (x) => `<circle cx="${x}" cy="17.2" r="10.5" fill="${INK}" fill-opacity=".85"/>`;
   write(`skins/${id}_head.svg`, svg64(`${defs(tone)}<clipPath id="h"><path d="${S.d}"/></clipPath>${behind}
 <path d="${S.d}" fill="url(#g)"/><g clip-path="url(#h)">${P[pat]({ x0: 6, y0: 30, x1: 58, y1: 62 })}${sock(17.2)}${sock(46.8)}</g>
 <path d="${S.d}" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>${over}
@@ -85,7 +77,6 @@ for (const [id, name, pat, shape, crown, tone] of SKINS) {
   skinFiles.push({ id, name, head: `skins/${id}_head.svg`, body: `skins/${id}_body.svg` });
 }
 
-// ---------------- guns (30 x 60, muzzle up, base at the bottom) ----------------
 const GM = `<linearGradient id="m" x1="0" x2="1"><stop offset="0" stop-color="#6a7389"/><stop offset=".35" stop-color="#eef1f8"/><stop offset=".7" stop-color="#aab3c8"/><stop offset="1" stop-color="#58617a"/></linearGradient>`;
 const BR = `<linearGradient id="b" x1="0" x2="1"><stop offset="0" stop-color="#7a5a22"/><stop offset=".35" stop-color="#f6d98a"/><stop offset=".7" stop-color="#b98a35"/><stop offset="1" stop-color="#6a4a1a"/></linearGradient>`;
 const IV = `<linearGradient id="i" x1="0" x2="1"><stop offset="0" stop-color="#bfb494"/><stop offset=".4" stop-color="#fbf5e3"/><stop offset="1" stop-color="#cfc4a4"/></linearGradient>`;
@@ -111,7 +102,6 @@ const GUNS = {
 const gunFiles = [{ id: 'cannon', name: 'Cannon (default)', file: 'cannon.svg' }];
 for (const [id, [name, inner]] of Object.entries(GUNS)) { write(`guns/${id}.svg`, svg30(inner)); gunFiles.push({ id, name, file: `guns/${id}.svg` }); }
 
-// ---------------- bullets (12 x 32, pale so the owner's color multiplies in) ----------------
 const bsvg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="64" viewBox="0 0 12 32"><defs><linearGradient id="w" x1="0" x2="1"><stop offset="0" stop-color="#c9c4b4"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#cfcab9"/></linearGradient></defs>${inner}</svg>`;
 const bs = `fill="url(#w)" stroke="${D}" stroke-width=".8" stroke-linejoin="round"`;
 const BULLETS = {
@@ -131,7 +121,6 @@ const BULLETS = {
 const bulletFiles = [{ id: 'classic', name: 'Classic (default)', file: 'bulletSand1.png' }];
 for (const [id, [name, inner]] of Object.entries(BULLETS)) { write(`bullets/${id}.svg`, bsvg(inner)); bulletFiles.push({ id, name, file: `bullets/${id}.svg` }); }
 
-// ---------------- missiles (16 x 56, fixed colors, nose up) ----------------
 const msvg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="112" viewBox="0 0 16 56"><defs><linearGradient id="a" x1="0" x2="1"><stop offset="0" stop-color="#7d869b"/><stop offset=".4" stop-color="#eef1f8"/><stop offset="1" stop-color="#6a7389"/></linearGradient><linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="#0e6f7a"/><stop offset=".4" stop-color="#5fe3ee"/><stop offset="1" stop-color="#0e6f7a"/></linearGradient></defs>${inner}</svg>`;
 const ms = `stroke="${INK}" stroke-width="1" stroke-linejoin="round"`;
 const MISSILES = {
