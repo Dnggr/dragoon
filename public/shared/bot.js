@@ -1,4 +1,4 @@
-import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext } from './sim.js';
+import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext, truce } from './sim.js';
 
 export const LEVELS = {
   easy:   { goal: false, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0, repairAt: 0.4 },
@@ -53,11 +53,26 @@ function lineClear(s, h, t) {
 function nearestFoe(s, id, h, max = Infinity) {
   let best, bd = max;
   for (const [oid, o] of Object.entries(s.dragons)) {
-    if (!o.alive || oid === id) continue;
+    if (!o.alive || oid === id || truce(s, o, s.dragons[id])) continue;
     const dd = dist(h.x, h.y, o.body[0].x, o.body[0].y);
     if (dd < bd) { bd = dd; best = o; }
   }
   return best && { o: best, head: best.body[0], dd: bd };
+}
+
+function pickFoe(s, id, d, h, cfg) {
+  if (!cfg.smart) return nearestFoe(s, id, h, cfg.sight);
+  const mine = d.body.length, hunt = cfg.lead ? 45 : 30;
+  let best, bs = Infinity;
+  for (const [oid, o] of Object.entries(s.dragons)) {
+    if (!o.alive || oid === id || truce(s, o, d)) continue;
+    const oh = o.body[0], dd = dist(h.x, h.y, oh.x, oh.y), wanted = s.bounty === oid;
+    if (dd > (wanted ? hunt : o.boss ? 130 : cfg.sight)) continue;
+    const weak = o.boss ? 0 : 1 - oh.hp / oh.max, small = o.boss ? 0 : Math.max(0, mine - o.body.length) / Math.max(mine, 1);
+    const score = dd - weak * 8 - small * 6 - (wanted ? 12 : 0) - (o.boss ? 60 : 0);
+    if (score < bs) { bs = score; best = { o, head: oh, dd }; }
+  }
+  return best;
 }
 
 function covered(h, t, o) {
@@ -83,7 +98,7 @@ function nearestPickup(s, h, max) {
   for (const p of s.pickups) {
     if (!inNext(s, p.x, p.y)) continue;
     const dd = dist(h.x, h.y, p.x, p.y);
-    const score = dd - (p.type === 'frag' ? 0 : 6);
+    const score = dd - (p.type === 'frag' ? 0 : p.type === 'crate' ? 25 : 6);
     if (dd < max && score < bd) { bd = score; best = p; }
   }
   return best;
@@ -119,7 +134,7 @@ export function botInput(s, id, bot) {
   const d = s.dragons[id], cfg = bot.cfg;
   if (!d?.alive || ++bot.t % cfg.think) return bot.out;
   const h = d.body[0];
-  const foe = nearestFoe(s, id, h, cfg.sight);
+  const foe = pickFoe(s, id, d, h, cfg);
   let want, aim = d.aimWant, aimX, aimY, fire = false, cast = false, near;
   const pt = cfg.goal && s.point?.wait === 0 ? s.point : null;
   if (foe) {
@@ -139,8 +154,13 @@ export function botInput(s, id, bot) {
     want = dd > keep ? toFoe : toFoe + bot.side * 1.4;
     if (pt && dist(f.x, f.y, pt.x, pt.y) > pt.r + 6) want = toPoint(h, pt, bot);
     if (cfg.armor && td < cfg.armorRange && h.hp < h.max * cfg.armor) want = d.angle + bot.side * 1;
-    const fleeing = cfg.smart && h.hp < h.max * 0.3;
-    if (fleeing) want = toFoe + Math.PI;
+    const fleeing = cfg.smart && h.hp < h.max * (d.equip === 'repair' && d.scd <= 0 ? 0.2 : 0.3);
+    if (fleeing) {
+      const z = s.zone, away = toFoe + Math.PI;
+      want = z ? Math.atan2(Math.sin(away) + Math.sin(Math.atan2(z.ny - h.y, z.nx - h.x)) * 0.6, Math.cos(away) + Math.cos(Math.atan2(z.ny - h.y, z.nx - h.x)) * 0.6) : away;
+    }
+    const dr = cfg.goal && s.drop;
+    if (!fleeing && dr && dist(h.x, h.y, dr.x, dr.y) < 30 && dd > keep) want = Math.atan2(dr.y - h.y, dr.x - h.x);
     bot.hold = Math.random() < cfg.burst;
     const aimed = Math.abs(wrap(d.aim - aim)) < 0.3;
     const sees = !cfg.smart || (lineClear(s, h, tb) && aimed);
@@ -150,7 +170,12 @@ export function botInput(s, id, bot) {
   } else {
     const p = nearestPickup(s, h, cfg.grab);
     const far = cfg.smart && nearestFoe(s, id, h);
-    if (pt && !(p && p.type !== 'frag' && dist(h.x, h.y, p.x, p.y) < 8)) want = toPoint(h, pt, bot);
+    const dr = cfg.goal && s.drop && dist(h.x, h.y, s.drop.x, s.drop.y) < 45 ? s.drop : null;
+    const lair = cfg.goal && s.boss && dist(h.x, h.y, s.boss.x, s.boss.y) < 130 ? s.boss : null;
+    if (p?.type === 'crate') want = Math.atan2(p.y - h.y, p.x - h.x);
+    else if (lair) want = Math.atan2(lair.y - h.y, lair.x - h.x);
+    else if (dr) want = Math.atan2(dr.y - h.y, dr.x - h.x);
+    else if (pt && !(p && p.type !== 'frag' && dist(h.x, h.y, p.x, p.y) < 8)) want = toPoint(h, pt, bot);
     else if (p) want = Math.atan2(p.y - h.y, p.x - h.x);
     else if (far) want = Math.atan2(far.head.y - h.y, far.head.x - h.x);
     else { bot.wander += rand(-0.4, 0.4); want = bot.wander; }

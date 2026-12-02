@@ -66,6 +66,11 @@ const SOUNDS = {
   kill: (v) => { tone('triangle', 880, 880, 0.08, 0.3 * v); tone('triangle', 1320, 1320, 0.2, 0.3 * v, 0.08); },
   skill: (v) => { noise(0.35, 0.3 * v, 300, 3000, 0, 'bandpass'); tone('sine', 200, 600, 0.3, 0.12 * v); },
   scrape: (v) => noise(0.12, 0.08 * v, 1800, 700, 0, 'bandpass'),
+  streak: (v) => { [440, 554, 659, 880].forEach((f, i) => tone('square', f, f, 0.12, 0.1 * v, i * 0.06)); tone('sawtooth', 110, 220, 0.35, 0.12 * v); },
+  bounty: (v) => { [988, 784, 988, 784].forEach((f, i) => tone('triangle', f, f, 0.1, 0.22 * v, i * 0.11)); },
+  drop: (v) => { tone('sine', 1200, 300, 0.9, 0.12 * v); noise(0.9, 0.12 * v, 300, 2500, 0, 'bandpass'); },
+  roar: (v) => { tone('sawtooth', 90, 45, 1.2, 0.35 * v); tone('square', 140, 60, 1, 0.12 * v, 0.05); noise(1.2, 0.4 * v, 600, 120); },
+  unlock: (v) => [659, 784, 988, 1319].forEach((f, i) => tone('triangle', f, f, 0.22, 0.25 * v, i * 0.09)),
 };
 
 export function sfx(name, vol = 1) {

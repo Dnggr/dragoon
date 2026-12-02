@@ -105,6 +105,49 @@ canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/c
 .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px; font-size: 12px; font-weight: 500; background: rgba(16,19,26,0.9); }
 .tile canvas { width: 100%; max-width: 108px; aspect-ratio: 108 / 60; height: auto; }
 .tile span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: #c7cde0; }
+.tile { position: relative; }
+.tile.locked { cursor: not-allowed; }
+.tile.locked canvas, .tile.locked span { opacity: 0.35; filter: grayscale(1); }
+.tile em { position: absolute; top: 6px; right: 6px; padding: 1px 6px; font-style: normal; font-size: 11px; font-weight: 700; color: #ffd24a; background: rgba(0,0,0,0.75); border-radius: 6px; }
+.profile { width: min(656px, 92vw); padding: 14px 20px; align-items: stretch; gap: 8px; }
+.prof-top { display: flex; align-items: center; gap: 12px; }
+.prof-lvl { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 10px; background: linear-gradient(160deg, #9ed8ff, #4d7cff 60%, #23307a); line-height: 1; }
+.prof-lvl small { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; opacity: 0.85; }
+.prof-lvl b { font-size: 20px; font-weight: 900; }
+.prof-bar { position: relative; flex: 1; height: 18px; border-radius: 6px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.prof-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #4d7cff, #9ed8ff); border-radius: 6px; }
+.prof-bar span { position: relative; display: block; padding: 0 8px; font-size: 11px; font-weight: 700; line-height: 18px; text-shadow: 0 1px 2px #000; }
+.profile h4 { margin: 2px 0 0; font-size: 13px; letter-spacing: 0.04em; }
+.profile h4 small { font-weight: 500; color: var(--muted); }
+#prof-daily { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#prof-daily li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; font-size: 13px; background: rgba(255,255,255,0.04); border-radius: 6px; }
+#prof-daily li b { color: #9ed8ff; font-variant-numeric: tabular-nums; }
+#prof-daily li.done { color: var(--muted); text-decoration: line-through; }
+#prof-daily li.done b { color: #5be08a; text-decoration: none; }
+#callouts { pointer-events: none; position: absolute; top: 15%; left: 50%; transform: translateX(-50%); z-index: 8; text-align: center; }
+.callout { display: flex; flex-direction: column; align-items: center; gap: 2px; animation: callout-in 0.3s cubic-bezier(.2,1.6,.4,1) both; }
+.callout.out { animation: callout-out 0.25s ease-in forwards; }
+.callout b { font-size: clamp(26px, 5vw, 52px); font-weight: 900; letter-spacing: 0.08em; white-space: nowrap; -webkit-text-stroke: 1px rgba(0,0,0,0.5); text-shadow: 0 0 18px currentColor, 0 3px 0 rgba(0,0,0,0.6); }
+.callout small { font-size: clamp(12px, 1.6vw, 16px); font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; }
+.callout.gold b { color: #ffd24a; }
+.callout.red b { color: #ff5a4a; }
+.callout.blue b { color: #8fd0ff; }
+@keyframes callout-in { from { opacity: 0; transform: scale(2.2); } to { opacity: 1; transform: scale(1); } }
+@keyframes callout-out { to { opacity: 0; transform: translateY(-14px) scale(0.9); } }
+#xp-toast { pointer-events: none; position: absolute; top: calc(15% + clamp(60px, 9vw, 100px)); left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 800; color: #9ed8ff; text-shadow: 0 1px 3px #000; opacity: 0; }
+#xp-toast.pop { animation: xp-pop 1.3s ease-out forwards; }
+@keyframes xp-pop { 0% { opacity: 0; transform: translate(-50%, 6px); } 15% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -10px); } }
+#boss-bar { pointer-events: none; position: absolute; top: 46px; left: 50%; transform: translateX(-50%); width: min(420px, 60vw); display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 4; }
+#boss-bar b { font-size: 13px; font-weight: 900; letter-spacing: 0.2em; color: #c58cff; text-shadow: 0 0 10px rgba(160,80,255,0.8), 0 1px 2px #000; }
+#boss-bar div { position: relative; width: 100%; height: 10px; border-radius: 5px; background: rgba(0,0,0,0.6); border: 1px solid rgba(176,120,255,0.6); overflow: hidden; }
+#boss-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #6a1fd1, #c58cff); transition: width 0.2s; }
+#boss-bar small { font-size: 11px; color: #d8c2ff; text-shadow: 0 1px 2px #000; }
+body.touch #boss-bar { top: 34px; width: min(300px, 46vw); }
+body.touch #boss-bar small { display: none; }
+.callout.purple b { color: #c58cff; }
+#round-xp { margin: 4px 0 0; color: #9ed8ff; font-weight: 700; }
+body.touch #callouts { top: 17%; }
+body.touch #xp-toast { top: calc(17% + 56px); }
 .tile[aria-pressed="true"] { border-color: var(--accent); background: rgba(60,22,24,0.85); box-shadow: 0 0 0 2px rgba(232,69,60,0.35); }
 
 #feed { pointer-events: none; position: absolute; top: 52px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -198,7 +241,7 @@ body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, va
 @media (max-height: 520px) {
   #menu { flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: 12px; padding: 12px 16px; }
   .menu-main { flex: 1; min-width: 0; max-width: 640px; gap: 10px; }
-  .menu-main .cta-card { width: 100%; }
+  .menu-main .cta-card, .menu-main .profile { width: 100%; }
   .customize { width: min(340px, 46vw); flex: none; padding: 12px; }
   #menu button { min-width: 0; }
   #menu button.cta, .cards .card > button { width: 100%; }
@@ -208,6 +251,8 @@ body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, va
   h1 { font-size: 34px; }
   .emblem { width: 40px; }
   .cta-card { padding: 10px 16px; gap: 6px; }
+  .profile { padding: 10px 14px; gap: 5px; }
+  #prof-daily li { padding: 3px 8px; font-size: 12px; }
   .cta-card .hint:not(#net-msg) { display: none; }
   button.cta { padding: 12px 24px; font-size: 17px; }
   .card { padding: 12px 16px; gap: 8px; }

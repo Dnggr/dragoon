@@ -1,4 +1,4 @@
-import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS, CROWN_TICKS } from './shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { topUp } from './shared/loot.js';
@@ -11,6 +11,8 @@ import { connect, createBuffer, serverUrl } from './net.js';
 import { TOUCH, attachTouch } from './touch.js';
 import { initSound, setMuted } from './sound.js';
 import { startMusic, stopMusic, setIntensity } from './music.js';
+import { track, onProgress, levelInfo, dailies, isUnlocked, unlockLevel, keepOwned, roundXp, resetRoundXp } from './progress.js';
+import { initHype, hypeEvents, shout, clearHype } from './hype.js';
 
 let ME = 'me';
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
@@ -45,7 +47,8 @@ function show(name) {
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
 }
 
-const myLook = () => cleanLook(settings);
+keepOwned(settings);
+const myLook = () => Object.fromEntries(Object.entries(cleanLook(settings)).map(([k, id]) => [k, isUnlocked(k, id) ? id : cleanLook({})[k]]));
 let lookTab = 'skin';
 const preview = () => drawLookPreview($('look-preview'), myLook(), settings.color);
 const drawTiles = () => { for (const c of $('look-grid').querySelectorAll('canvas')) drawThumb(c, lookTab, c.dataset.id, settings.color); };
@@ -55,12 +58,15 @@ function lookGrid() {
   const look = myLook(), dpr = Math.min(devicePixelRatio || 1, 2);
   for (const t of $('look-tabs').children) t.setAttribute('aria-selected', t.dataset.kind === lookTab);
   $('look-grid').replaceChildren(...itemsOf(lookTab).map((item) => {
-    const tile = Object.assign(document.createElement('button'), { className: 'tile', title: item.name });
+    const open = isUnlocked(lookTab, item.id), lv = unlockLevel(lookTab, item.id);
+    const tile = Object.assign(document.createElement('button'), { className: open ? 'tile' : 'tile locked', title: open ? item.name : `${item.name}: unlocks at account level ${lv}` });
     const c = Object.assign(document.createElement('canvas'), { width: 108 * dpr, height: 60 * dpr });
     c.dataset.id = item.id;
     tile.setAttribute('aria-pressed', item.id === look[lookTab]);
     tile.append(c, Object.assign(document.createElement('span'), { textContent: item.name.replace(' (default)', '') }));
+    if (!open) tile.append(Object.assign(document.createElement('em'), { textContent: `Lv ${lv}` }));
     tile.addEventListener('click', () => {
+      if (!isUnlocked(lookTab, item.id)) return;
       settings[lookTab] = item.id;
       saveSettings(settings);
       for (const t of $('look-grid').children) t.setAttribute('aria-pressed', t === tile);
@@ -80,6 +86,41 @@ $('set-name').addEventListener('input', (e) => {
 });
 $('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); preview(); drawTiles(); });
 $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.checked; saveSettings(settings); });
+
+function profileCard() {
+  const { level, into, need } = levelInfo();
+  $('prof-lvl').textContent = level;
+  $('prof-fill').style.width = `${Math.round((100 * into) / need)}%`;
+  $('prof-xp').textContent = `${into} / ${need} XP`;
+  $('prof-daily').replaceChildren(...dailies().map((d) => {
+    const li = document.createElement('li');
+    li.className = d.done ? 'done' : '';
+    li.append(Object.assign(document.createElement('span'), { textContent: d.text }), Object.assign(document.createElement('b'), { textContent: d.done ? 'done' : `${d.n}/${d.goal}` }));
+    return li;
+  }));
+}
+
+let xpSum = 0, xpTimer = 0;
+onProgress((m) => {
+  if (screens.game.hidden) return;
+  if (m.t === 'xp') {
+    xpSum += m.n;
+    const el = $('xp-toast');
+    el.textContent = `+${xpSum} XP`;
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    clearTimeout(xpTimer);
+    xpTimer = setTimeout(() => { xpSum = 0; }, 1200);
+  } else if (m.t === 'level') shout(`ACCOUNT LEVEL ${m.level}`, m.unlocks.length ? `Unlocked: ${m.unlocks.join(', ')}` : 'keep going', 'blue', 'unlock');
+  else if (m.t === 'daily') shout('CHALLENGE DONE', `${m.text}: +300 XP`, 'gold', 'unlock');
+});
+initHype($('callouts'));
+const feedNote = (text, color) => feedLine([name(text, color)], 'kill note');
+function onEvents(events) {
+  track(events, ME);
+  addEvents(events);
+  events.forEach(feedEvent);
+  hypeEvents(events, ME, feedNote);
+}
 
 function spawnMe() {
   addDragon(state, ME, settings.name, settings.color, myLook());
@@ -101,6 +142,8 @@ function startPractice() {
   state = createState(MAP.w, MAP.h, MAP.walls);
   startZone(state);
   startObjective(state);
+  resetRoundXp();
+  clearHype();
   bots = LEVEL_IDS.flatMap((level) => Array(BOTS_PER_LEVEL).fill(level)).map((level, i) => ({ id: `bot${i}`, ai: newBot(level), level, wait: 0 }));
   clearFx();
   hideRound();
@@ -119,6 +162,8 @@ function startPractice() {
 
 function leave() {
   hideRound();
+  clearHype();
+  profileCard();
   stopMusic();
   if (conn) return closeRoom();
   input.reset();
@@ -150,8 +195,7 @@ function tick() {
     if (state.dragons[b.id]?.alive) inputs[b.id] = botInput(state, b.id, b.ai);
   });
   step(state, inputs);
-  addEvents(state.events);
-  state.events.forEach(feedEvent);
+  onEvents(state.events);
   if (!state.dragons[ME].alive) {
     dead = true;
     $('dead').hidden = false;
@@ -173,7 +217,7 @@ function feedEvent(e) {
   if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), feedIcon('gun'), name(e.v, e.vc)] : [feedIcon('core'), name(e.v, e.vc), ' crashed'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
   else if (e.t === 'capture') feedLine([name(e.k, e.c), ` captured the point${e.skill ? ` and got ${SKILL_UI[e.skill].name}` : ''}`], e.id === ME ? 'kill mine' : 'kill');
   else if (e.t === 'round') showRound(e);
-  else if (e.t === 'zone') { if (e.reset) hideRound(); feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note'); }
+  else if (e.t === 'zone') { if (e.reset) { hideRound(); resetRoundXp(); } feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note'); }
   else if (e.t === 'point') feedLine(['The control point moved'], 'kill note');
 }
 
@@ -182,15 +226,17 @@ function hideRound() { clearTimeout(roundTimer); $('round').hidden = true; }
 function showRound(e) {
   const mine = e.win === ME, top = e.board[0];
   $('round-title').textContent = `Round ${e.n} over`;
-  $('round-win').textContent = !top ? 'Nobody was left' : mine ? 'You win!' : `${top.n} wins`;
+  $('round-win').textContent = !top ? 'Nobody was left' : e.crown ? (mine ? 'You took the crown!' : `${top.n} took the crown`) : mine ? 'You win!' : `${top.n} wins`;
   $('round-board').replaceChildren(...e.board.map((r, i) => {
     const li = document.createElement('li'), who = Object.assign(document.createElement('span'), { textContent: `${i + 1}. ${r.n}`, style: `color:${r.c}` });
     li.className = r.id === ME ? 'me' : '';
-    li.append(who, Object.assign(document.createElement('span'), { textContent: `${r.k} / ${r.d}` }));
+    li.append(who, Object.assign(document.createElement('span'), { textContent: `${r.cr ? `crown ${r.cr} s  ·  ` : ''}${r.k} / ${r.d}` }));
     return li;
   }));
   const place = e.board.findIndex((r) => r.id === ME);
   $('round-me').textContent = place < 0 ? '' : `Your place: #${place + 1}`;
+  const lv = levelInfo();
+  $('round-xp').textContent = `+${roundXp()} XP this round  ·  Account level ${lv.level} (${lv.into}/${lv.need})`;
   $('round-next').textContent = `Next round in ${Math.round((ROUND_PAUSE * TICK_MS) / 1000)} s: everybody starts again at level 0`;
   $('round').hidden = false;
   clearTimeout(roundTimer);
@@ -250,14 +296,21 @@ function zoneBar(me) {
   const z = state.zone, pt = state.point, parts = [];
   if (z) {
     const n = `${Math.min(z.phase + 1, ZONE_PHASES.length)}/${ZONE_PHASES.length}`;
-    parts.push(z.stage === 'wait' ? `Zone ${n}: closes in ${mmss(z.t)}` : z.stage === 'shrink' ? `Zone ${n}: CLOSING ${mmss(z.t)}, storm ${z.dps}/s` : z.stage === 'hold' ? `Last zone, round ends in ${mmss(z.t)}` : `Round over, next round in ${mmss(z.t)}`);
+    parts.push(z.stage === 'wait' ? `Zone ${n}: closes in ${mmss(z.t)}` : z.stage === 'shrink' ? `Zone ${n}: CLOSING ${mmss(z.t)}, storm ${z.dps}/s` : z.stage === 'hold' ? `Final circle, ends in ${mmss(z.t)}` : `Round over, next round in ${mmss(z.t)}`);
   }
-  if (pt) parts.push(pt.wait > 0 ? 'Point: captured, moving soon' : `Point: ${pt.owner ? `${state.dragons[pt.owner]?.name ?? '?'} ${Math.round((100 * pt.p) / POINT_TICKS)}%` : 'free'}${pt.n > 1 ? ' (contested)' : ''}`);
+  const crownSec = (id) => Math.floor(((pt?.ct?.[id] ?? 0) * TICK_MS) / 1000), crownMax = Math.round((CROWN_TICKS * TICK_MS) / 1000);
+  if (pt?.crown) {
+    const lead = Object.keys(pt.ct ?? {}).filter((id) => state.dragons[id]).sort((a, b) => pt.ct[b] - pt.ct[a])[0];
+    parts.push(`CROWN: ${pt.owner ? `${pt.owner === ME ? 'you are' : `${state.dragons[pt.owner]?.name ?? '?'}`} holding${pt.n > 1 ? ' (under attack)' : ''}` : 'free'}  ·  you ${crownSec(ME)}/${crownMax} s${lead && lead !== ME ? `  ·  ${state.dragons[lead].name} ${crownSec(lead)}/${crownMax} s` : ''}`);
+  } else if (pt) parts.push(pt.wait > 0 ? 'Point: captured, moving soon' : `Point: ${pt.owner ? `${state.dragons[pt.owner]?.name ?? '?'} ${Math.round((100 * pt.p) / POINT_TICKS)}%` : 'free'}${pt.n > 1 ? ' (contested)' : ''}`);
   $('zone').hidden = !parts.length;
   put($('zone'), 'text', parts.join('   |   '));
   const storm = me.alive && !inZone(state, me.body[0].x, me.body[0].y) && !!z?.dps;
   $('game').classList.toggle('in-storm', storm);
-  setIntensity(!z || z.stage === 'over' ? 1 : z.phase === 0 && z.stage === 'wait' ? 0 : storm || z.phase >= 3 ? 2 : 1);
+  setIntensity(!z || z.stage === 'over' ? 1 : z.phase === 0 && z.stage === 'wait' ? 0 : storm || z.phase >= 3 || state.boss?.live ? 2 : 1);
+  const b = state.boss, bar = $('boss-bar');
+  if (bar.hidden !== !b?.live) bar.hidden = !b?.live;
+  if (b?.live) put($('boss-fill'), 'width', `${Math.round((100 * b.hp) / b.max)}%`);
 }
 
 let ftAvg = 16.7, lastFrame = 0, qClock = 0, qMax = TOUCH ? 2 : 2;
@@ -292,6 +345,7 @@ function frame(now) {
   const me = state?.dragons[ME];
   if (!me) { $('hud-stats').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }
   draw(ctx, canvas, state, ME, alpha, settings.glow, input.mouse());
+  if (me.alive) track([], ME, me.level);
   if (conn) sendInput(false, now);
   if (conn) $('dead').hidden = me.alive;
   hud(me);
@@ -323,7 +377,7 @@ function hud(me) {
 let conn = null;
 let sender = 0;
 const WS_URL = serverUrl();
-const buf = createBuffer((events) => { addEvents(events); events.forEach(feedEvent); });
+const buf = createBuffer(onEvents);
 const netMsg = (text) => { $('net-msg').textContent = text; };
 const profile = () => ({ name: settings.name, color: settings.color, look: myLook() });
 
@@ -340,6 +394,8 @@ function openRoom(first) {
 
 function closeRoom(msg = '') {
   hideRound();
+  clearHype();
+  profileCard();
   stopMusic();
   conn?.close();
   conn = null;
@@ -377,6 +433,8 @@ function lobbyScreen(m) {
 
 function startOnline(m) {
   buf.reset(m.pa);
+  resetRoundXp();
+  clearHype();
   state = undefined;
   dead = false;
   standingKey = '';
@@ -456,4 +514,5 @@ $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);
 window.addEventListener('resize', () => resize(canvas));
 loadLooks().then(() => { preview(); lookGrid(); });
+profileCard();
 preview();

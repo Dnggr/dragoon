@@ -90,7 +90,44 @@ const HANDLERS = {
     popup(e.x, e.y - 1.5, 'CAPTURED', '#ffd24d', 0.9, 1.4, -1.2);
   },
   kill(e) {
-    if (e.kid === focus.id) kick(0.3);
+    if (e.kid === focus.id) kick(e.multi >= 2 || e.bounty || e.shut ? 0.55 : 0.3);
+  },
+  boss(e) {
+    kick(0.9);
+    glow(e.x, e.y, 4, 16, 1, '#b078ff');
+    add({ kind: 'ring', x: e.x, y: e.y, life: 1, s0: 2, s1: 18, a: 1, color: '#b078ff', add: true });
+    for (let i = 0; i < 8; i++) puff('smoke', e.x, e.y, 3, 8, 1.4, 0.7, 2);
+  },
+  nova(e) {
+    kick(0.25 * near(e.x, e.y, 30));
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.5, s0: 1, s1: 8, a: 0.9, color: '#c58cff', add: true });
+  },
+  bossdown(e) {
+    kick(1);
+    glow(e.x, e.y, 5, 20, 1.2, '#ffd24a');
+    add({ kind: 'ring', x: e.x, y: e.y, life: 1.2, s0: 2, s1: 22, a: 1, color: '#ffd24a', add: true });
+    spray(60, e.x, e.y, 0, Math.PI, 4, 16, 1.6, '#c58cff', 'ember', 0.12);
+    popup(e.x, e.y - 3, 'SLAIN', '#ffd24a', 1.4, 2, -1.2);
+  },
+  crown(e) {
+    glow(e.x, e.y, 3, 12, 0.8, '#ffd24a');
+    add({ kind: 'ring', x: e.x, y: e.y, life: 1, s0: 1, s1: 12, a: 1, color: '#ffd24a', add: true });
+    spray(40, e.x, e.y, 0, Math.PI, 3, 12, 1.4, '#ffd24a', 'ember', 0.1);
+    popup(e.x, e.y - 2, 'CROWN', '#ffd24a', 1.1, 1.8, -1.2);
+  },
+  land(e) {
+    kick(0.5 * near(e.x, e.y, 35));
+    glow(e.x, e.y, 2, 10, 0.6, '#ffd24a');
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.7, s0: 1, s1: 10, a: 1, color: '#ffd24a', add: true });
+    for (let i = 0; i < 5; i++) puff('smoke', e.x, e.y, 1.5, 4, 1.2, 0.6, 1.6);
+    spray(26, e.x, e.y, 0, Math.PI, 3, 12, 0.9, '#ffd24a', 'spark', 0.1);
+    popup(e.x, e.y - 1.5, 'SUPPLY DROP', '#ffd24a', 0.9, 1.4, -1.2);
+  },
+  crate(e) {
+    kick(0.3 * near(e.x, e.y, 30));
+    glow(e.x, e.y, 2, 8, 0.6, '#ffd24a');
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.8, s0: 0.5, s1: 8, a: 1, color: e.c, add: true });
+    spray(30, e.x, e.y, 0, Math.PI, 3, 10, 1.1, '#ffd24a', 'ember', 0.1);
   },
 
   muzzle(e) {
@@ -203,6 +240,9 @@ const SFX = {
   wall: (e) => sfx('ping', near(e.x, e.y, 15)),
   boom: (e) => { sfx('boom', near(e.x, e.y, 40)); if (e.id === focus.id) sfx('hurt'); },
   death: (e) => sfx('death', near(e.x, e.y, 55)),
+  land: (e) => sfx('boom', Math.max(0.4, near(e.x, e.y, 60))),
+  nova: (e) => sfx('boom', near(e.x, e.y, 30) * 0.6),
+  bossdown: () => sfx('death'),
   pickup: (e) => sfx(e.orb ? 'orb' : 'pickup', near(e.x, e.y, 6)),
   level: (e) => sfx('level', near(e.x, e.y, 3)),
   capture: (e) => sfx('capture', e.id === focus.id ? 1 : 0.35),

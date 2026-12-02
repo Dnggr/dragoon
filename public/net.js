@@ -1,4 +1,4 @@
-import { TICK_MS } from './shared/sim.js';
+import { TICK_MS, BOSS_ID, BOSS_WHO } from './shared/sim.js';
 import { decode, unpackPickup } from './shared/snap.js';
 import { DEFAULT_LOOK } from './looks.js';
 import { MAP } from './shared/map.js';
@@ -58,7 +58,7 @@ export function createBuffer(onEvents) {
   }
 
   function dragon(id, da, db) {
-    const who = roster[id] ?? { name: '?', color: '#8a93a6', look: DEFAULT_LOOK };
+    const who = roster[id] ?? (id === BOSS_ID ? BOSS_WHO : { name: '?', color: '#8a93a6', look: DEFAULT_LOOK });
     if (!da.alive) return { ...da, name: who.name, color: who.color, look: who.look, equip: null };
     const jump = db?.alive && Math.hypot(db.body[0].x - da.body[0].x, db.body[0].y - da.body[0].y) > TELEPORT;
     const body = da.body.map((a, i) => { const b = !jump && db?.alive ? db.body[i] : null; return { ...a, x: b ? b.x : a.x, y: b ? b.y : a.y }; });
@@ -95,7 +95,7 @@ export function createBuffer(onEvents) {
       const a = snaps[i], b = snaps[i + 1], u = b ? Math.min(1, Math.max(0, (rt - a.k) / (b.k - a.k))) : 0;
       const byId = b && (b.byId ??= new Map(b.bullets.map((x) => [x.id, x])));
       Object.assign(view, {
-        tick: a.k, pickups: pickupList, score, zone: a.zone, point: a.point,
+        tick: a.k, pickups: pickupList, score, zone: a.zone, point: a.point, bounty: a.bounty, drop: a.drop, boss: a.boss,
         dragons: Object.fromEntries(Object.entries(a.dragons).map(([id, da]) => [id, dragon(id, da, b?.dragons[id])])),
         bullets: a.bullets.map((x) => {
           const y = byId?.get(x.id), n = b ? b.k - a.k : 0;

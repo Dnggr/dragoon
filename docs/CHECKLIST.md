@@ -209,7 +209,9 @@ Done when: at least 3 distinct builds are viable.
 ### Phase 8: Match flow
 - [x] Win condition (Session 21, different rule: the round ends when the last circle has held, the top of the standing wins; "last alive" cannot happen because dragons respawn), results panel, automatic next round, back to the menu with Leave
 - [ ] Rematch button / vote (parked: rounds start by themselves)
-- [ ] "More fun" twists the user wants (brainstorm first)
+- [x] "More fun" pass (Session 32): bounty, kill streaks, account XP + unlocks + daily challenges, ~5.5 min rounds, supply drops, smarter bots
+- [ ] Client-side prediction for online play (parked, user said later)
+- [ ] 2v2 team mode (parked, user said later)
 Done when: a full match can be played start to finish.
 
 ## Bugs

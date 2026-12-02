@@ -39,6 +39,8 @@ dragoon/
     effects.js            <- particles (muzzle, hits, explosions, rings, trails) fed by state.events; client only
     sound.js              <- Web Audio sound effects, synthesized (no audio files); client only
     music.js              <- looping game music, a Web Audio step sequencer (no audio files); client only
+    progress.js           <- account XP, levels, look unlocks, daily challenges (localStorage dragoon.profile); client only
+    hype.js               <- big in-game callouts (streaks, bounty, supply drop) and feed notes; client only
     minimap.js            <- round corner radar centred on your dragon (zones, walls, view box, point; off-radar point / next circle as rim arrows)
     net.js                <- WebSocket client (retries while the host wakes) + snapshot buffer: slides 20 Hz snapshots into smooth frames, same state shape as the sim
     shared/

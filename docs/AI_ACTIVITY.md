@@ -418,3 +418,30 @@ Changed:
 - `public/style.css`: standing moved under the weapon chips (landscape) / under the radar (portrait); portrait HUD narrower so the buttons fit; portrait zone pill gets a real width; missile/skill buttons smaller and lower on screens under 380px tall; rotate hint moved to 68% height.
 Testing done: screenshots at 893x393, 393x873, 740x360 checked by eye, no page errors; tests pass (Hard duel flaked once, passed on rerun); 8x CPU profile unchanged at ~53 fps (the GPU savings do not show in a desktop profile).
 NOT tested: the real phone. Online delay still includes the full ping: there is no client-side prediction of your own dragon.
+
+## 2026-12-02: Session 32 (fun pass: bounty, streaks, progress, shorter rounds, supply drops, smarter bots)
+User asked: make the game more fun; then "lets do this" on my list (top 3 + next tier). The "bigger projects" (client prediction, 2v2) were left for later; private rooms already existed.
+Changed:
+- `public/shared/sim.js`: streak/multi/shutdown/revenge on kill events; bounty (`s.bounty`, `tickBounty`, big drop); `cut` events carry `by` and `n`; supply drops (`planDrop`, `tickDrop`, `crate` pickup, `openCrate`); `gainOrb` shared by orbs and crates; zone phases about 5.5 min; double shards in phase 1.
+- `public/shared/snap.js`, `public/net.js`: `bo` (bounty) and `dr` (drop) in snapshots, `crate` pickup type.
+- `public/shared/bot.js`: `pickFoe` (weak, short, bounty targets), drop hunting, retreat toward the zone. A rule "do not flee from a shorter foe" made Hard lose to Medium (19-35), so I removed it (54-1 after).
+- New `public/progress.js` (XP, levels, unlocks, dailies, localStorage) and `public/hype.js` (callouts).
+- `public/render.js`: bounty aura and label, drop marker with countdown and falling crate, crate pickup glow. `public/minimap.js`: bounty and drop marks (edge arrows when far). `public/effects.js`: land and crate effects. `public/sound.js`: streak, bounty, drop, unlock sounds.
+- `public/main.js`, `index.html`, `style.css`: profile card with level, XP bar and daily challenges on the menu; locked look tiles with "Lv N"; callouts and XP popup in game; XP line on the round panel.
+- `tools/test-modules.mjs`: tests for streak, multi kill, bounty, shutdown, revenge, supply drop, crate, round length.
+Testing done: all three suites pass; screenshots of the menu (PC, phone sideways and upright), a DOUBLE KILL callout with XP popup, and a rendered bounty/drop/crate scene checked by eye; no page errors. A first-snapshot size test failed when I spawned more early shards (155 KB > 120 KB), so the early boost is double shard value instead.
+NOT tested: a full round played by a human, online with the new server (Render must deploy the new sim for streaks, bounty and drops online; an old server just sends none of them), the sounds by ear.
+
+## 2026-12-03: Session 33 (crown endgame)
+User said: late game in the small circle is just "kill many enemies", it feels lacking. I offered 3 endings; the user picked "Crown point (king of the hill)".
+Changed: `public/shared/sim.js` (`crownOn` when the last circle is announced, `tickCrown`, `endRound` shared by crown win and timeout, ZONE_HOLD 30 -> 60 s as a cap, round events carry `crown` and per-row crown seconds `cr`), `snap.js` (point carries `crown` and `ct`), `render.js` (crown ring with the holder's progress arc, crown icon in the middle when free and above the holder's name), `main.js` (crown line in the top bar, round panel "took the crown" and crown seconds), `hype.js` and `effects.js` (crown callouts and burst), `index.html` (rules text), tests (crown appears, holder keeps it, time kept, 20 s wins).
+Found by simulation (6 full rounds, 12 bots): with "two heads freeze the crown" nobody ever won by crown; switched to "the holder keeps it until killed or pushed off": 6 of 6 crown wins. Also fixed a test that counted landed supply crates as "new pickups".
+Testing done: all suites pass 4 runs in a row; crown scene rendered and checked by eye.
+NOT tested: a human playing the crown fight; online (needs the Render deploy).
+
+## 2026-12-03: Session 34 (world boss)
+User asked: a mid-game boss, a giant deadly dragon with a territory where all players and bots are allies (no friendly fire), dropping super loot and skills.
+Changed: `public/shared/sim.js` (`planBoss`, `spawnBoss`, `tickBoss` AI and specials, `bossDown` loot, `bossLeave`, `truce()` checked in `hurt`, `hitDragon`, missile `seek`, auto guns and breath; boss skipped by storm, pickups, ranking, bounty, crown and point; heavy in bumps, 4x contact damage; `newDragon` factored out of `addDragon`; `scaleOf` honours `d.size`, `moveDragon` honours `d.speed`; next circles keep the lair inside), `snap.js` (boss flag and size on its dragon, `bs` lair/HP), `net.js` (boss name/look without a roster entry), `bot.js` (boss as top target from 130 units, head to the lair from the warning, skip truce-protected foes), `render.js` (lair with label/countdown, boss aura), `minimap.js` (lair circle, boss dot, edge arrow), `effects.js`, `sound.js` (roar), `hype.js`, `progress.js` (boss XP, daily "Help slay the world boss"), `main.js` + `index.html` + `style.css` (boss HP bar, rules text), tests (warning, spawn, truce, pass-through bullets, kill credit, loot, truce ends).
+Found by simulation: a crash when a dead dragon's bullet met the truce check (fixed: dead dragons are never "in the lair"); boss never killed at first (see GAME_DESIGN balance note).
+Testing done: all suites pass (Hard duel flake once); boss scene and boss callout screenshots checked by eye; boss events through effects/hype/progress with no page errors (+800 XP incl. the daily).
+NOT tested: a human fighting it, how it feels on a phone, online (needs the Render deploy).

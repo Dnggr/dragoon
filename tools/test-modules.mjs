@@ -1,4 +1,4 @@
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce } from '../public/shared/sim.js';
 import { MAP } from '../public/shared/map.js';
 import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
 
@@ -143,7 +143,7 @@ const fresh = (zone = true, point = false) => { const s = createState(REAL.w, RE
   for (let i = 0; i < 100; i++) { const t2 = createState(REAL.w, REAL.h, []); t2.zone = structuredClone(z); const d = addDragon(t2, 'x', 'x', '#fff'); if (!d) fail++; else if (!inNext(t2, d.body[0].x, d.body[0].y)) bad++; }
   ok(fail === 0 && bad === 0, 'respawns land inside the next circle (100 of 100)');
   for (let i = 0; i < 100; i++) spawnPickup(s, i % 2 ? 'frag' : undefined);
-  ok(s.pickups.every((p) => inNext(s, p.x, p.y)), 'new pickups spawn inside the next circle');
+  ok(s.pickups.filter((p) => p.type !== 'crate').every((p) => inNext(s, p.x, p.y)), 'new pickups spawn inside the next circle');
   ok(near(zoneFrac(createState(REAL.w, REAL.h, [])), 1) && zoneFrac(s) < 0.4 && zoneFrac(s) > 0.2, 'the pickup quota shrinks with the circle (no zone = 1)');
   const e = fresh();
   Object.assign(e.zone, { x: 100, y: 75, r: 9, nx: 100, ny: 75, nr: 9, stage: 'hold', t: 1e9 });
@@ -1164,6 +1164,104 @@ function duel(l1, l2, n = 60) {
   ok(hm[0] > hm[1], 'Hard beats Medium');
   ok(me[0] > me[1], 'Medium beats Easy');
   ok(he[0] > he[1], 'Hard beats Easy');
+}
+
+{
+  const s = createState(200, 200, []);
+  for (const id of ['k', 'v', 'w', 'x']) addDragon(s, id, id.toUpperCase(), '#f00');
+  const killBy = (vid, kid) => { const v = s.dragons[vid]; v.by = kid; v.byAge = 0; v.body[0].hp = 0; step(s, {}); return s.events.find((e) => e.t === 'kill'); };
+  const respawn = (id) => { delete s.dragons[id]; addDragon(s, id, id.toUpperCase(), '#f00'); };
+  const e1 = killBy('v', 'k');
+  ok(e1.streak === 1 && e1.multi === 1 && !e1.shut && !e1.rev, 'first kill: streak 1, no multi, no shutdown');
+  respawn('v');
+  const e2 = killBy('w', 'k');
+  ok(e2.streak === 2 && e2.multi === 2, `a second kill within ${MULTI_TICKS} ticks is a double kill`);
+  ok(s.bounty === 'k', 'the only player with 2+ kills gets the bounty');
+  respawn('w');
+  const e3 = killBy('x', 'k');
+  ok(e3.streak === 3, 'third kill in a row: streak 3');
+  respawn('x');
+  const pickups = s.pickups.length;
+  const e4 = killBy('k', 'v');
+  ok(e4.bounty && e4.shut && e4.lost === 3, 'killing the bounty holder on a 3-streak is a bounty claim and a shutdown');
+  ok(s.pickups.length - pickups > 40, 'the bounty drops a big pile');
+  ok(s.score.k.streak === 0 && s.bounty !== 'k', 'dying ends the streak and the bounty');
+  respawn('k');
+  for (let i = 0; i < 200; i++) step(s, {});
+  const e5 = killBy('v', 'k');
+  ok(e5.rev && e5.multi === 1, 'killing your last killer is a revenge, a late kill is not a multi kill');
+}
+{
+  const s = createState(400, 400, []);
+  startZone(s);
+  s.zone.t = 1;
+  step(s, {});
+  ok(s.drop && s.events.some((e) => e.t === 'drop'), 'a supply drop is announced when the zone starts closing');
+  const at = { ...s.drop };
+  for (let i = 0; i < DROP_WARN; i++) step(s, {});
+  const crate = s.pickups.find((p) => p.type === 'crate');
+  ok(!s.drop && crate && near(crate.x, at.x), 'the drop lands as a crate where it was marked');
+  const d = addDragon(s, 'a', 'A', '#f00');
+  const len = d.body.length;
+  d.body[0].x = crate.x; d.body[0].y = crate.y;
+  step(s, {});
+  ok(d.equip && d.body.length === len + 3 && d.frags >= 15 && s.events.some((e) => e.t === 'crate' && e.id === 'a'), 'opening the crate gives a skill, 3 blocks and shards');
+}
+{
+  const total = ZONE_PHASES.reduce((a, p) => a + p.wait + p.shrink, 0) * TICK_MS / 1000;
+  ok(total > 240 && total < 360, `a round's zone phases last ${Math.round(total)} s (4 to 6 min)`);
+}
+
+{
+  const s = createState(400, 400, []);
+  startZone(s);
+  startObjective(s);
+  while (s.zone.phase < ZONE_PHASES.length - 1) { s.zone.t = 1; step(s, {}); }
+  ok(s.point.crown && s.events.some((e) => e.t === 'crown'), 'the crown appears when the last circle is announced');
+  const a = addDragon(s, 'a', 'A', '#f00'), b = addDragon(s, 'b', 'B', '#0f0');
+  const place = (d, inside) => { const dx = inside ? 0 : 30; d.body.forEach((seg) => { seg.x = s.point.x + dx; seg.y = s.point.y; }); };
+  place(a, true); place(b, false);
+  step(s, {});
+  place(b, true);
+  for (let i = 0; i < 5; i++) { place(a, true); place(b, true); step(s, {}); }
+  ok(s.point.owner === 'a' && s.point.ct.a === 6 && !s.point.ct.b, 'the first dragon on the crown keeps it while others crowd in');
+  s.point.ct.a = 0;
+  place(b, false);
+  for (let i = 0; i < CROWN_TICKS / 2; i++) { place(a, true); step(s, {}); }
+  place(a, false);
+  for (let i = 0; i < 20; i++) step(s, {});
+  ok(s.point.ct.a === CROWN_TICKS / 2, 'crown time is kept when you leave the crown');
+  let end;
+  for (let i = 0; i < CROWN_TICKS && !end; i++) { place(a, true); step(s, {}); end = s.events.find((e) => e.t === 'round'); }
+  ok(end && end.crown && end.win === 'a' && s.zone.stage === 'over', 'holding the crown alone for 20 s in total wins the round');
+}
+
+{
+  const s = createState(400, 400, []);
+  startZone(s);
+  while (s.zone.phase < BOSS_PHASE || s.zone.stage !== 'wait') { s.zone.t = 1; step(s, {}); }
+  s.zone.t = 1;
+  step(s, {});
+  ok(s.boss && !s.boss.live && s.events.some((e) => e.t === 'bosswarn'), 'the boss is announced when zone 2 starts closing');
+  for (let i = 0; i < BOSS_WARN; i++) step(s, {});
+  const boss = s.dragons[BOSS_ID];
+  ok(s.boss.live && boss?.boss && boss.size > 2, 'it spawns as a giant dragon after the warning');
+  const a = addDragon(s, 'a', 'A', '#f00'), b = addDragon(s, 'b', 'B', '#0f0');
+  const put = (d, x, y) => d.body.forEach((seg, i) => { seg.x = x - i * 0.8; seg.y = y; seg.px = seg.x; seg.py = seg.y; });
+  put(a, s.boss.x + 3, s.boss.y + 8); put(b, s.boss.x + 30, s.boss.y + 8);
+  ok(truce(s, a, b) && truce(s, b, a), 'inside the lair, players are allies (either one inside)');
+  ok(!truce(s, a, boss), 'but the boss is fair game');
+  const hp = b.body[0].hp;
+  s.bullets.push({ x: b.body[0].x - 1, y: b.body[0].y, px: b.body[0].x - 1.5, py: b.body[0].y, vx: 0.5, vy: 0, r: 0.15, owner: 'a', kind: 'basic', ttl: 20, life: 20, dmg: 50 });
+  step(s, {});
+  ok(b.body[0].hp >= hp - 1, 'a bullet from a lair player does not hurt another player');
+  boss.by = 'a'; boss.byAge = 0; boss.body[0].hp = 0;
+  const before = s.pickups.length;
+  step(s, {});
+  const down = s.events.find((e) => e.t === 'bossdown');
+  ok(down && down.kid === 'a' && !s.dragons[BOSS_ID] && !s.boss, 'killing the boss credits the killer and removes it');
+  ok(s.pickups.filter((p) => p.type === 'crate').length >= 2 && s.pickups.length - before > 60, 'the boss drops 2 crates and a big pile');
+  ok(!truce(s, a, b), 'the truce ends with the boss');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

@@ -1,4 +1,4 @@
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx, setFocus, shakeOffset, flashAt, setFxQuality } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
@@ -324,8 +324,95 @@ function drawZone(ctx, state, sx, sy, size, W, H, now) {
   ctx.restore();
 }
 
+function drawLair(ctx, b, sx, sy, size, now) {
+  if (!b) return;
+  const x = sx(b.x), y = sy(b.y), r = b.r * size;
+  ctx.save();
+  ctx.fillStyle = `rgba(139,61,255,${b.live ? 0.08 : 0.05 + 0.04 * Math.sin(now / 150)})`;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(176,120,255,0.85)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([size * 0.6, size * 0.4]);
+  ctx.lineDashOffset = now / 60;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(200,160,255,0.9)';
+  ctx.font = `bold ${Math.max(12, size * 0.5)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(b.live ? 'LAIR  ·  TRUCE: NO FRIENDLY FIRE' : `THE WYRM LANDS IN ${Math.ceil((b.t * TICK_MS) / 1000)}`, x, y - r - size * 0.6);
+  ctx.restore();
+}
+
+function drawDrop(ctx, dr, sx, sy, size, now) {
+  if (!dr) return;
+  const x = sx(dr.x), y = sy(dr.y), secs = dr.t * TICK_MS / 1000, r = size * 1.6;
+  ctx.strokeStyle = '#ffd24a';
+  ctx.fillStyle = `rgba(255,210,74,${0.12 + 0.08 * Math.sin(now / 150)})`;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([size * 0.3, size * 0.2]);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(x, y, r * 0.35, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (secs / (DROP_WARN * TICK_MS / 1000))); ctx.stroke();
+  ctx.fillStyle = '#ffd24a';
+  ctx.font = `bold ${Math.max(12, size * 0.45)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${Math.ceil(secs)}`, x, y);
+  if (secs < 1.5) {
+    const u = secs / 1.5, crate = tint('pickups/crate.png', '#ffd24a'), s = PICKUP_SIDE * size * 1.6 * (1 + u * 1.5);
+    ctx.globalAlpha = 1 - u * 0.5;
+    if (crate) sprite(ctx, crate, x, y - u * size * 6, s, s, 0);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function crownIcon(ctx, x, y, w, color) {
+  const h = w * 0.7;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = Math.max(1.5, w * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y + h / 2);
+  ctx.lineTo(x - w / 2, y - h / 4);
+  ctx.lineTo(x - w / 4, y + h / 8);
+  ctx.lineTo(x, y - h / 2);
+  ctx.lineTo(x + w / 4, y + h / 8);
+  ctx.lineTo(x + w / 2, y - h / 4);
+  ctx.lineTo(x + w / 2, y + h / 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawCrown(ctx, state, sx, sy, size, now) {
+  const pt = state.point, x = sx(pt.x), y = sy(pt.y), r = pt.r * size, owner = state.dragons[pt.owner];
+  const col = pt.n > 1 ? '#ff9a2e' : '#ffd24a', pulse = 0.5 + 0.5 * Math.sin(now / 200);
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.25);
+  g.addColorStop(0, 'rgba(255,210,74,0.28)');
+  g.addColorStop(1, 'rgba(255,210,74,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.globalAlpha = 0.7 + 0.3 * pulse;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1;
+  if (owner) {
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = owner.color;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.82, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (pt.ct?.[owner.id] ?? 0)) / CROWN_TICKS);
+    ctx.stroke();
+  }
+  if (!owner) crownIcon(ctx, x, y - size * 0.2 * pulse, size * 2.2, col);
+  ctx.restore();
+}
+
 function drawPoint(ctx, state, sx, sy, size, now) {
   const pt = state.point;
+  if (pt?.crown) return drawCrown(ctx, state, sx, sy, size, now);
   if (!pt || pt.wait > 0) return;
   const x = sx(pt.x), y = sy(pt.y), r = pt.r * size, owner = state.dragons[pt.owner], col = pt.n > 1 ? '#ff9a2e' : owner?.color ?? '#ffd24d';
   ctx.save();
@@ -442,6 +529,8 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   drawFx(ctx, sx, sy, size, 'under');
   drawZone(ctx, state, sx, sy, size, W, H, now);
   drawPoint(ctx, state, sx, sy, size, now);
+  drawDrop(ctx, state.drop, sx, sy, size, now);
+  drawLair(ctx, state.boss, sx, sy, size, now);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -458,6 +547,19 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
       if (gem) sprite(ctx, gem, cx, cy, FRAG_SIDE * size * 1.9 * (0.85 + 0.15 * Math.cos(spin)), FRAG_SIDE * size * 1.9, Math.sin(spin * 0.5) * 0.4);
       else square(ctx, cx, cy, FRAG_SIDE * size, Math.PI / 4);
       ctx.shadowBlur = 0;
+      continue;
+    }
+    if (pk.type === 'crate') {
+      const r = size * (1.8 + 0.2 * Math.sin(now / 200)), g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, 'rgba(255,210,74,0.5)');
+      g.addColorStop(1, 'rgba(255,210,74,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
+      const big = tint('pickups/crate.png', '#ffd24a'), s = PICKUP_SIDE * size * 1.7;
+      if (big) sprite(ctx, big, cx, cy, s, s, Math.sin(now / 500) * 0.1);
+      else { ctx.fillStyle = '#ffd24a'; square(ctx, cx, cy, s, 0); }
       continue;
     }
     const bob = Math.sin(now / 450 + pk.x * 3 + pk.y) * 0.08 * size, crate = tint('pickups/crate.png', pk.color);
@@ -501,6 +603,31 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   }
 
   ctx.lineWidth = 2;
+  const wyrm = Object.values(state.dragons).find((d) => d.boss && d.alive && d.body.length);
+  if (wyrm) {
+    const p = pos(wyrm.body[0]), x = sx(p.x), y = sy(p.y), r = size * (5 + 0.4 * Math.sin(now / 220));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(160,80,255,0.45)');
+    g.addColorStop(1, 'rgba(160,80,255,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const wanted = state.bounty && state.dragons[state.bounty];
+  if (wanted?.alive && wanted.body.length) {
+    const p = pos(wanted.body[0]), x = sx(p.x), y = sy(p.y), r = size * (2.2 + 0.25 * Math.sin(now / 160)) * scaleOf(wanted);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(255,210,74,0.55)');
+    g.addColorStop(1, 'rgba(255,210,74,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = `rgba(255,210,74,${0.6 + 0.4 * Math.sin(now / 160)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, size * 1.15 * scaleOf(wanted), 0, Math.PI * 2); ctx.stroke();
+  }
   for (const d of Object.values(state.dragons)) {
     const k = scaleOf(d);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -603,6 +730,14 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
     ctx.font = `${Math.max(11, size * 0.35)}px sans-serif`;
     const ny = top - bh - Math.max(8, size * 0.28);
     ctx.fillText(d.name, hx, ny);
+    let above = ny - Math.max(13, size * 0.38);
+    if (d.id === state.bounty) {
+      ctx.fillStyle = '#ffd24a';
+      ctx.font = `bold ${Math.max(10, size * 0.3)}px sans-serif`;
+      ctx.fillText('★ BOUNTY ★', hx, above);
+      above -= Math.max(13, size * 0.38);
+    }
+    if (state.point?.crown && state.point.owner === d.id) crownIcon(ctx, hx, above - size * 0.2 + Math.sin(now / 200) * size * 0.08, size * 1.1, '#ffd24a');
     if (d.bot && icons.bot) {
       const is = Math.max(14, size * 0.42);
       ctx.drawImage(icons.bot, hx - ctx.measureText(d.name).width / 2 - is - 3, ny - is / 2, is, is);

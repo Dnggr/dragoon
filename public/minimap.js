@@ -200,7 +200,7 @@ function paint(ctx, W, H, state, me, head, view) {
   ctx.strokeStyle = 'rgba(255,255,255,0.3)';
   ctx.strokeRect(mx(view.x), my(view.y), view.w * k, view.h * k);
   for (const d of Object.values(state.dragons)) {
-    if (d === me || !d.alive || !d.body.length) continue;
+    if (d === me || d.boss || !d.alive || !d.body.length) continue;
     const h = d.body[0];
     if (off(h.x, h.y)) continue;
     ctx.fillStyle = d.color;
@@ -211,7 +211,46 @@ function paint(ctx, W, H, state, me, head, view) {
     ctx.fill();
     ctx.stroke();
   }
+  const lair = state.boss;
+  if (lair && !off(lair.x, lair.y, lair.r)) {
+    ctx.fillStyle = 'rgba(139,61,255,0.3)';
+    ctx.strokeStyle = '#b078ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(mx(lair.x), my(lair.y), Math.max(4, lair.r * k), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  const wyrm = state.dragons.boss;
+  if (wyrm?.alive && wyrm.body.length && !off(wyrm.body[0].x, wyrm.body[0].y)) {
+    ctx.fillStyle = '#c58cff';
+    ctx.beginPath();
+    ctx.arc(mx(wyrm.body[0].x), my(wyrm.body[0].y), 5 + Math.sin(now / 150), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const drops = [state.drop, ...state.pickups.filter((q) => q.type === 'crate')].filter(Boolean);
+  for (const q of drops) {
+    if (off(q.x, q.y)) continue;
+    const s = 3.5 + Math.sin(now / 150);
+    ctx.fillStyle = '#ffd24a';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1;
+    ctx.fillRect(mx(q.x) - s, my(q.y) - s, s * 2, s * 2);
+    ctx.strokeRect(mx(q.x) - s, my(q.y) - s, s * 2, s * 2);
+  }
+  const wanted = state.bounty && state.dragons[state.bounty];
+  const bh = wanted && wanted !== me && wanted.alive && wanted.body[0];
+  if (bh && !off(bh.x, bh.y)) {
+    ctx.strokeStyle = '#ffd24a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(mx(bh.x), my(bh.y), 5 + 1.5 * Math.sin(now / 150), 0, Math.PI * 2);
+    ctx.stroke();
+  }
   overlay(ctx, cx, cy, R, now);
+  if (bh && off(bh.x, bh.y)) rim(ctx, cx, cy, R, toward(bh.x, bh.y), '#ffd24a');
+  if (lair && off(lair.x, lair.y, lair.r)) rim(ctx, cx, cy, R, toward(lair.x, lair.y), '#b078ff');
+  for (const q of drops) if (off(q.x, q.y)) rim(ctx, cx, cy, R, toward(q.x, q.y), '#ffe9a8');
   if (z && z.stage !== 'hold' && z.stage !== 'over' && off(z.nx, z.ny, z.nr)) rim(ctx, cx, cy, R, toward(z.nx, z.ny), '#fff');
   if (pt && pt.wait === 0 && off(pt.x, pt.y)) rim(ctx, cx, cy, R, toward(pt.x, pt.y), ptColor);
   if (me?.alive) {
