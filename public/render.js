@@ -298,8 +298,16 @@ function drawZone(ctx, state, sx, sy, size, W, H, now) {
   ctx.rect(0, 0, W, H);
   ctx.arc(sx(z.x), sy(z.y), z.r * size, 0, Math.PI * 2);
   ctx.fill('evenodd');
-  ctx.shadowColor = '#6fd8ff';
-  ctx.shadowBlur = 18;
+  if (quality === 2) {
+    ctx.shadowColor = '#6fd8ff';
+    ctx.shadowBlur = 18;
+  } else {
+    ctx.strokeStyle = 'rgba(111,216,255,0.18)';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.arc(sx(z.x), sy(z.y), z.r * size, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.strokeStyle = `rgba(111,216,255,${0.7 + 0.3 * Math.sin(now / 300)})`;
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -345,7 +353,8 @@ function drawPoint(ctx, state, sx, sy, size, now) {
   ctx.restore();
 }
 
-export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
+export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
+  const glow = glowOn && quality === 2;
   const W = canvas.clientWidth, H = canvas.clientHeight;
   if (!W || !H) return;
   const dpr = canvas.width / W;

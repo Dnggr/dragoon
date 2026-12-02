@@ -273,7 +273,10 @@ function adaptQuality(now) {
   else if (qClock > 8000) qClock = 0;
 }
 
+let lastDrawn = 0;
 function frame(now) {
+  if (TOUCH && now - lastDrawn < 14) { raf = requestAnimationFrame(frame); return; }
+  lastDrawn = now;
   adaptQuality(now);
   let alpha;
   if (conn) {

@@ -144,7 +144,7 @@ body.touch #hud .bar span { font-size: 10px; line-height: 13px; }
 body.touch #hud p { font-size: 10px; }
 body.touch #zone { top: max(6px, env(safe-area-inset-top)); font-size: 11px; padding: 3px 9px; }
 body.touch #feed { top: 36px; font-size: 12px; }
-body.touch #standing { top: 44px; right: max(8px, env(safe-area-inset-right)); min-width: 130px; padding: 5px 9px; font-size: 11px; }
+body.touch #standing { top: 112px; left: max(8px, env(safe-area-inset-left)); right: auto; min-width: 130px; padding: 5px 9px; font-size: 11px; opacity: 0.85; }
 body.touch #btn-leave { top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 6px 12px; z-index: 10; }
 body.touch #btn-mute, body.touch #btn-music { top: max(6px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 76px); padding: 6px 10px; z-index: 10; font-size: 12px; }
 body.touch #btn-music { right: calc(max(8px, env(safe-area-inset-right)) + 128px); }
@@ -173,17 +173,23 @@ body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, va
 .stick.ghost.right { right: 100px; }
 .stick.live { transform: translate(-50%, -50%); background: rgba(255,255,255,0.1); }
 .stick .knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,0.4); }
-.rotate-hint { display: none; position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 10px 16px; max-width: 80vw; text-align: center; background: rgba(0,0,0,0.75); border: 1px solid #2b3345; border-radius: 8px; pointer-events: none; z-index: 20; animation: feed-fade 7s linear forwards; }
+.rotate-hint { display: none; position: fixed; left: 50%; top: 68%; transform: translate(-50%, -50%); padding: 10px 16px; max-width: 80vw; text-align: center; background: rgba(0,0,0,0.75); border: 1px solid #2b3345; border-radius: 8px; pointer-events: none; z-index: 20; animation: feed-fade 7s linear forwards; }
 @media (orientation: portrait) { body.touch .rotate-hint { display: block; } }
 @media (max-width: 760px) {
   body.touch #zone { left: calc(max(8px, env(safe-area-inset-left)) + 230px); right: auto; transform: none; white-space: normal; max-width: calc(100vw - 400px); }
   .stick.ghost.left { left: 12px; }
   .stick.ghost.right { right: 92px; }
 }
+@media (max-height: 380px) {
+  body.touch #weapons #w-skill, body.touch #weapons #w-missile { width: 56px; height: 56px; }
+  body.touch #weapons #w-skill { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px); }
+  body.touch #weapons #w-missile { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 134px); }
+}
 @media (orientation: portrait) {
-  body.touch #zone { top: 114px; left: 8px; right: auto; }
-  body.touch #standing { top: 146px; }
-  body.touch #feed { top: 258px; }
+  body.touch #hud { min-width: 0; width: calc(100vw - 205px); }
+  body.touch #zone { top: 114px; left: 8px; right: auto; transform: none; white-space: normal; max-width: calc(100vw - 135px); }
+  body.touch #standing { top: 158px; left: auto; right: max(8px, env(safe-area-inset-right)); }
+  body.touch #feed { top: 262px; }
 }
 @media (max-width: 700px) {
   .look-grid { max-height: none; }

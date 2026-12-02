@@ -407,3 +407,14 @@ Delay (online):
 - `public/net.js`: interpolation delay adapts to measured snapshot jitter, 1.2 to 3 ticks (was a fixed 2), so a steady connection shows the world ~40 ms sooner.
 Testing done: all three test suites pass; profiles before/after as above; screenshot at quality 0 checked by eye; no page errors.
 NOT tested: a real phone, a real online match (needs the Vercel deploy; the server is unchanged). Render free plan still sleeps and adds ping from Singapore; that is not fixable in code.
+
+## 2026-12-02: Session 31 (phone UI and phone lag, Infinix Hot 20S)
+User reported: hard to play on the phone because of the UI, and still laggy/delayed on an Infinix Hot 20S (about 893x393 CSS px sideways, 120 Hz screen, low-end Mali GPU).
+Found (screenshots at that size): the minimap sat in the bottom middle over the play area; in portrait the zone text collapsed into a 1-word-wide column (the <=760px rule gave it max-width 100vw-400px, negative), Music/SFX covered the HP bar, the rotate hint covered the dragon. Lag suspects not visible in the desktop profiler: the zone ring used shadowBlur 18 on a full-screen circle every frame (very slow on phone GPUs), and a 120 Hz screen makes the game draw twice as often.
+Changed:
+- `public/render.js`: zone ring blur only at quality 2 (a wide faint stroke instead); dragon glow only at quality 2.
+- `public/main.js frame`: on touch, draw at most ~60 times a second.
+- `public/minimap.js geom`: on touch the radar sits top-right under the buttons (radius 44-56).
+- `public/style.css`: standing moved under the weapon chips (landscape) / under the radar (portrait); portrait HUD narrower so the buttons fit; portrait zone pill gets a real width; missile/skill buttons smaller and lower on screens under 380px tall; rotate hint moved to 68% height.
+Testing done: screenshots at 893x393, 393x873, 740x360 checked by eye, no page errors; tests pass (Hard duel flaked once, passed on rerun); 8x CPU profile unchanged at ~53 fps (the GPU savings do not show in a desktop profile).
+NOT tested: the real phone. Online delay still includes the full ping: there is no client-side prediction of your own dragon.

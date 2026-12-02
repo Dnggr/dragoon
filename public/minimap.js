@@ -136,8 +136,12 @@ export function drawMinimap(ctx, W, H, state, me, quality, head, view) {
 }
 
 function geom(W, H) {
-  const R = (TOUCH ? Math.min(130, Math.max(84, W * 0.13)) : Math.min(220, Math.max(140, W * 0.15))) / 2;
-  return { R, cx: TOUCH ? W / 2 : W - R - MARGIN, cy: H - R - (TOUCH && H > W ? 150 : MARGIN) };
+  if (TOUCH) {
+    const R = Math.min(56, Math.max(44, Math.min(W, H) * 0.12));
+    return { R, cx: W - R - 12, cy: 46 + R };
+  }
+  const R = Math.min(220, Math.max(140, W * 0.15)) / 2;
+  return { R, cx: W - R - MARGIN, cy: H - R - MARGIN };
 }
 
 function paint(ctx, W, H, state, me, head, view) {
