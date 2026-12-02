@@ -52,21 +52,37 @@ input[type="color"] { width: 56px; height: 38px; padding: 2px; background: var(-
 
 #game { position: fixed; inset: 0; }
 canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/crosshair_white_large.png) 25 25, crosshair; }
-#hud { pointer-events: none; position: absolute; top: 12px; left: 12px; padding: 8px 12px 16px; background: rgba(0,0,0,0.5); border-radius: 8px; font-variant-numeric: tabular-nums; white-space: pre; }
-#hud::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hpc, #5be08a) var(--hp, 100%), rgba(255,255,255,0.14) var(--hp, 100%)); }
+#hud { pointer-events: none; position: absolute; top: 12px; left: 12px; display: flex; gap: 10px; align-items: stretch; padding: 8px 12px 8px 8px; min-width: 300px; background: linear-gradient(180deg, rgba(20,24,34,0.85), rgba(8,10,16,0.85)); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-variant-numeric: tabular-nums; }
+#hud.alert { border-color: rgba(255,90,74,0.7); box-shadow: 0 0 18px rgba(255,90,74,0.35); }
+#hud .lvl { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 48px; border-radius: 10px; background: linear-gradient(160deg, #ffb36b, var(--accent) 60%, #8a1d18); box-shadow: inset 0 1px 0 rgba(255,255,255,0.35); line-height: 1; }
+#hud .lvl small { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; opacity: 0.85; }
+#hud .lvl b { font-size: 22px; font-weight: 900; }
+#hud .bars { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+#hud .bar { position: relative; height: 16px; border-radius: 5px; background: rgba(255,255,255,0.08); overflow: hidden; }
+#hud .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px; background: #5be08a; transition: width 0.15s; box-shadow: inset 0 1px 0 rgba(255,255,255,0.3); }
+#hud .bar span { position: relative; display: block; padding: 0 7px; font-size: 11px; font-weight: 700; line-height: 16px; text-shadow: 0 1px 2px #000; }
+#hud .bar.sh { height: 10px; }
+#hud .bar.sh i { background: linear-gradient(90deg, #3aa8e0, #6fd8ff); }
+#hud .bar.sh span { font-size: 9px; line-height: 10px; }
+#hud .bar.xp { height: 5px; }
+#hud .bar.xp i { background: linear-gradient(90deg, #ffd24a, #ffe9a8); }
+#hud p { margin: 1px 0 0; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
 #btn-leave { position: absolute; top: 12px; right: 12px; min-width: 0; padding: 8px 14px; }
+#btn-mute { position: absolute; top: 12px; right: 92px; min-width: 0; padding: 8px 12px; font-size: 13px; font-weight: 500; }
+#btn-mute.off { color: var(--muted); text-decoration: line-through; }
 #controls { position: absolute; bottom: 12px; left: 12px; max-width: min(560px, calc(100vw - 280px)); color: var(--muted); font-size: 13px; background: rgba(0,0,0,0.55); border-radius: 8px; }
 #controls summary { cursor: pointer; padding: 6px 12px; user-select: none; }
 #controls p { margin: 0; padding: 0 12px 10px; max-height: 50vh; overflow-y: auto; line-height: 1.4; }
 #dead { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 28px; background: rgba(10,12,18,0.92); border: 1px solid #2b3345; border-radius: 12px; }
 #dead p { margin: 0 0 6px; color: var(--muted); }
-#weapons { pointer-events: none; position: absolute; top: 128px; left: 12px; display: flex; flex-direction: column; gap: 6px; }
-#weapons .slot { --fill: 0%; position: relative; display: flex; align-items: center; gap: 10px; min-width: 214px; padding: 5px 12px 7px 5px; background: rgba(0,0,0,0.55); border-radius: 8px; font-variant-numeric: tabular-nums; overflow: hidden; }
-#weapons .slot::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill); background: var(--c); }
-#weapons img { width: 38px; height: 38px; padding: 4px; border-radius: 7px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 32%, #10131a); }
-#weapons span { display: flex; flex-direction: column; line-height: 1.2; }
-#weapons b { font-weight: 600; }
-#weapons small { color: var(--muted); font-size: 12px; }
+#weapons { pointer-events: none; position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; background: rgba(8,10,16,0.72); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+#weapons .slot { --fill: 0%; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 78px; padding: 6px 4px 8px; background: rgba(255,255,255,0.03); border-radius: 10px; font-variant-numeric: tabular-nums; overflow: hidden; }
+#weapons .slot::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill); background: var(--c); box-shadow: 0 0 8px var(--c); }
+#weapons .slot[data-key]::before { content: attr(data-key); position: absolute; top: 3px; right: 4px; padding: 0 4px; font-size: 9px; font-weight: 700; color: #c7cde0; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.15); border-radius: 4px; }
+#weapons img { width: 36px; height: 36px; padding: 4px; border-radius: 9px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 30%, #10131a); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 35%, transparent); }
+#weapons span { display: flex; flex-direction: column; align-items: center; line-height: 1.15; max-width: 100%; }
+#weapons b { font-weight: 700; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 72px; }
+#weapons small { display: none; }
 #weapons #w-gun { --c: #ff6b5e; }
 #weapons #w-rapid { --c: #ffd27a; }
 #weapons #w-shield { --c: #6fd8ff; }
@@ -93,6 +109,8 @@ canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/c
 #feed .kill { padding: 4px 14px; background: rgba(0,0,0,0.6); border-radius: 6px; border: 1px solid transparent; white-space: nowrap; animation: feed-fade 5s linear forwards; }
 #feed .kill.mine { border-color: #ffd24a; background: rgba(40,30,0,0.7); }
 #feed b { font-weight: 700; }
+#feed .kill { display: flex; align-items: center; gap: 8px; }
+.feed-icon { width: 18px; height: 18px; filter: drop-shadow(0 0 4px rgba(255,255,255,0.4)); }
 @keyframes feed-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 #standing { pointer-events: none; position: absolute; top: 60px; right: 12px; min-width: 190px; padding: 8px 12px; background: rgba(0,0,0,0.5); border-radius: 8px; font-variant-numeric: tabular-nums; }
 #standing::before { content: "Standing   kills / deaths"; display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
@@ -116,16 +134,23 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 button, input, select { touch-action: manipulation; }
 body.touch #game { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 body.touch #controls { display: none; }
-body.touch #hud { top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); font-size: 11px; padding: 5px 9px 12px; }
+body.touch #hud { top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); min-width: 220px; padding: 5px 8px 5px 5px; gap: 7px; }
+body.touch #hud .lvl { width: 36px; }
+body.touch #hud .lvl b { font-size: 17px; }
+body.touch #hud .bar { height: 13px; }
+body.touch #hud .bar span { font-size: 10px; line-height: 13px; }
+body.touch #hud p { font-size: 10px; }
 body.touch #zone { top: max(6px, env(safe-area-inset-top)); font-size: 11px; padding: 3px 9px; }
 body.touch #feed { top: 36px; font-size: 12px; }
-body.touch #standing { top: 44px; right: max(8px, env(safe-area-inset-right)); min-width: 130px; padding: 5px 9px; font-size: 11px; max-height: 104px; overflow: hidden; }
+body.touch #standing { top: 44px; right: max(8px, env(safe-area-inset-right)); min-width: 130px; padding: 5px 9px; font-size: 11px; }
 body.touch #btn-leave { top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 6px 12px; z-index: 10; }
+body.touch #btn-mute { top: max(6px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 76px); padding: 6px 10px; z-index: 10; font-size: 12px; }
 body.touch #dead { bottom: 6%; z-index: 10; padding: 14px 22px; }
 body.touch #dead button { min-width: 160px; padding: 14px 18px; }
 
-body.touch #weapons { top: 66px; left: max(8px, env(safe-area-inset-left)); flex-direction: row; gap: 4px; }
-body.touch #weapons .slot { min-width: 0; padding: 3px 7px 6px 3px; gap: 5px; font-size: 11px; }
+body.touch #weapons { top: 74px; bottom: auto; left: max(8px, env(safe-area-inset-left)); transform: none; flex-direction: row; gap: 4px; padding: 0; background: none; border: 0; box-shadow: none; }
+body.touch #weapons .slot { width: auto; min-width: 0; flex-direction: row; padding: 3px 7px 6px 3px; gap: 5px; font-size: 11px; background: rgba(0,0,0,0.55); border-radius: 8px; }
+body.touch #weapons .slot::before { display: none; }
 body.touch #weapons img { width: 24px; height: 24px; padding: 3px; }
 body.touch #weapons small { display: none; }
 body.touch #weapons #w-skill, body.touch #weapons #w-missile { position: fixed; right: max(14px, env(safe-area-inset-right)); width: 64px; height: 64px; min-width: 0; padding: 0; justify-content: center; border-radius: 50%; border: 2px solid var(--c); background: rgba(10,12,18,0.6); pointer-events: auto; z-index: 10; touch-action: none; }
@@ -148,7 +173,7 @@ body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, va
 .rotate-hint { display: none; position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 10px 16px; max-width: 80vw; text-align: center; background: rgba(0,0,0,0.75); border: 1px solid #2b3345; border-radius: 8px; pointer-events: none; z-index: 20; animation: feed-fade 7s linear forwards; }
 @media (orientation: portrait) { body.touch .rotate-hint { display: block; } }
 @media (max-width: 760px) {
-  body.touch #zone { left: auto; right: 78px; transform: none; }
+  body.touch #zone { left: calc(max(8px, env(safe-area-inset-left)) + 230px); right: auto; transform: none; white-space: normal; max-width: calc(100vw - 400px); }
   .stick.ghost.left { left: 12px; }
   .stick.ghost.right { right: 92px; }
 }
@@ -188,7 +213,14 @@ body:not(.touch) .touch-only, body.touch .keys-only { display: none; }
 #round { pointer-events: none; position: absolute; top: 18%; left: 50%; transform: translateX(-50%); min-width: 260px; padding: 18px 26px; text-align: center; background: rgba(10,12,18,0.92); border: 1px solid #ffd24a; border-radius: 12px; }
 #round h2 { margin: 0 0 4px; }
 #round p { margin: 0 0 8px; color: var(--muted); }
-#round #round-win { color: #ffd24a; font-size: 20px; font-weight: 700; }
+#round #round-win { color: #ffd24a; font-size: 24px; font-weight: 900; letter-spacing: 0.04em; text-shadow: 0 0 18px rgba(255,210,74,0.5); }
+#round { box-shadow: 0 0 60px rgba(255,210,74,0.2), 0 20px 50px rgba(0,0,0,0.6); background: linear-gradient(180deg, rgba(40,32,10,0.95), rgba(10,12,18,0.95)); }
+#round .trophy { width: 56px; height: 56px; margin: 0 auto 6px; background: linear-gradient(160deg, #fff1b8, #ffd24a 50%, #b8860b); -webkit-mask: url(assets/icons/dragon.svg) center / contain no-repeat; mask: url(assets/icons/dragon.svg) center / contain no-repeat; filter: drop-shadow(0 0 10px rgba(255,210,74,0.6)); }
+#round li { padding: 4px 8px; border-radius: 6px; }
+#round li:nth-child(1) { background: rgba(255,210,74,0.16); font-size: 18px; font-weight: 800; }
+#round li:nth-child(2) { background: rgba(200,210,230,0.1); }
+#round li:nth-child(3) { background: rgba(205,127,50,0.12); }
+#round #round-me { color: var(--text); font-weight: 700; }
 #round ol { margin: 0 0 8px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 #round li { display: flex; justify-content: space-between; gap: 24px; padding: 1px 0; }
 #round li.me { font-weight: 700; border-left: 3px solid #ffd24a; padding-left: 5px; margin-left: -8px; }

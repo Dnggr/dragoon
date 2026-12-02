@@ -65,6 +65,7 @@ export const ZONE_PHASES = [
   { r: 10, wait: secs(30), shrink: secs(20), dps: 20 },
 ];
 export const ZONE_HOLD = secs(45);
+export const START_R = 70;
 export const ROUND_PAUSE = secs(10);
 export const POINT_R = 5;
 export const POINT_TICKS = 100;
@@ -94,8 +95,8 @@ const MOD_CAP = { gun: MAX_GUNS - 1 + MAX_AUTO, rapid: MAX_RAPID, missile: MAX_M
 const PLATE_ORB = 0.5;
 const baseHp = (type) => (type === 'head' ? HEAD_HP : type === 'plate' ? PLATE_HP : type === 'core' ? CORE_HP : SEG_HP);
 
-const FRAGS_PER_LEVEL = 10;
-const MAX_FRAGS = 100;
+export const FRAGS_PER_LEVEL = 10;
+export const MAX_FRAGS = 100;
 const SCALE_PER_FRAG = 0.01;
 const HP_PER_LEVEL = 0.10;
 const DMG_PER_LEVEL = 0.08;
@@ -181,7 +182,7 @@ export function createState(w = 80, h = 60, walls = []) {
 }
 
 export function addDragon(s, id, name, color, look) {
-  const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3), z = s.zone, c = z && { x: z.nx, y: z.ny, r: z.nr };
+  const mx = Math.min(10, s.w / 3), my = Math.min(10, s.h / 3), z = s.zone, c = z && { x: z.nx, y: z.ny, r: z.phase === 0 && z.stage === 'wait' ? Math.min(z.nr, START_R) : z.nr };
   const ahead = c ? [3, 6] : [3, 6, 9, 12, 15], safe = c ? Math.min(SAFE_SPAWN, c.r * 0.4) : SAFE_SPAWN;
   for (let tries = 0; tries < 200; tries++) {
     const [x, y] = c ? inDisc(c.x, c.y, Math.max(0, c.r - 3)) : [rand(mx, s.w - mx), rand(my, s.h - my)];
@@ -306,7 +307,7 @@ export function hitDragon(s, b) {
 function strike(s, b, { o, seg, t }) {
   const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = seg === o.body[0] && o.shield > 0 && !o.emp;
   hurt(o, seg, b.dmg, b.owner);
-  const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded };
+  const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded, dmg: b.dmg, id: o.id, by: b.owner };
   s.events.push(e);
 }
 

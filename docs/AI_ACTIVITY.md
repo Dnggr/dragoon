@@ -367,3 +367,19 @@ Changed: `public/index.html` (menu in `.menu-main` on the left, `.customize` "Yo
 My reading: "max number" = the old cap, 12 bots, split evenly 4 / 4 / 4.
 Testing done: headless Chromium at 1600x900, 1280x720 (mouse), 844x390, 667x375, 390x844 (touch): no page errors, no sideways overflow, all 4 tabs show their pictures, a tile click saves the look, Practice starts with the zone on. `test-net` and `test-hotpot` pass.
 NOT tested: a real phone, 12 bots on a weak phone (frame rate).
+
+## 2026-12-02: Session 27 (playtest by browser, first Blender sprite)
+User asked: can you play the game; more suggestions; upgrade effects, other components and sprites; Blender is installed (snap, 5.3.0).
+Done: played about a minute of Practice in headless Chromium (keys + mouse, holding fire): no page errors, met no bot in 60 s on the 400 x 300 map, shards only. Built `tools/blender/skin.py` (Blender headless, Cycles, orthographic top camera, white/grey materials so the game's multiply tint still colors it) and rendered a test skin `public/assets/sprites/skins3d/drake_head.png` / `drake_body.png` (128 px, about 3 s). Added it to `tools/gen-sprites.mjs` as `RENDERED` ("Drake (3D)"), manifest regenerated (only the new item changed).
+Run: `blender -b --python tools/blender/skin.py` from the project root.
+NOT done: the effects / UI upgrade itself (plan proposed, waiting for the user's pick).
+
+## 2026-12-02: Session 28 (effects, in-game UI, sound, faster start, Blender sprites)
+User asked: do the proposed batches B (effects), C (UI), D (sound), E (faster start), then A (sprites).
+B effects: damage numbers (yellow = your hit, red = hit on you), hit marker, white flash on the block that was hit, screen shake (near explosions, deaths, getting hit, your kills), light flashes on muzzles and explosions, death throws spinning chunks in the dragon color plus embers, LEVEL UP and CAPTURED popups with bursts, glowing missile heads and thicker smoke. `sim.js`: the `hit` event now carries `dmg`, `id`, `by` (a few bytes per hit, net tests pass).
+C UI: HUD rebuilt (level badge, HP / shield / XP bars, one stats line, red border on BURNING / EMP / STORM); PC weapon cards became a bottom-centre action bar with E / RMB key hints; kill feed with a gun icon; round panel with trophy, podium colours and "Your place"; phones show the top 4 of the standing plus you.
+D sound: new `public/sound.js`, all sounds synthesized with Web Audio (shot, hit, hit marker, hurt, wall ping, boom, death, shard, orb, level, capture, kill, skill, scrape), volume by distance, rate limits; "Sound on / Muted" button and M key, saved.
+E faster start: while the first zone waits, dragons spawn within `START_R` = 70 of the zone centre (was the whole 400 x 300 map). Measured over 50 starts of 13 dragons: nearest enemy 19 units away on average, was 44 (the view is about 43 wide). Round length unchanged.
+A sprites: `tools/blender/sprites.py` (replaces the test `skin.py`) renders 5 skins (Drake, Wyvern, Basilisk, Serpent, Ironclad), a shard gem and an orb crate (both tinted, gems spin), 3 guns (Heavy, Gatling, Railgun) and 2 missiles (Warhead, Hornet), 17 PNGs in about 6 s. Added to the manifest by `gen-sprites.mjs`.
+Testing done: `test-modules`, `test-net`, `test-hotpot` all pass. Headless Chromium at 1280x720, 1280x900 (mouse), 844x390, 667x375, 740x360, 390x844 (touch): no page errors; effects checked by firing test events at a running Practice; sound plays without errors and mute toggles by button and M; zone pill, HUD and buttons do not overlap on small phones; all new sprites show in the picker and in the game.
+NOT tested: hearing the sounds (headless), a real phone (frame rate with the new effects and 12 bots), online play with the new hit event fields against the deployed server (the server must be redeployed so hits carry the numbers; old server = no damage numbers online, nothing breaks).

@@ -10,6 +10,36 @@
     "body": "tankBody_sand.png"
    },
    {
+    "id": "drake",
+    "name": "Drake (3D)",
+    "head": "skins3d/drake_head.png",
+    "body": "skins3d/drake_body.png"
+   },
+   {
+    "id": "wyvern",
+    "name": "Wyvern (3D)",
+    "head": "skins3d/wyvern_head.png",
+    "body": "skins3d/wyvern_body.png"
+   },
+   {
+    "id": "basilisk",
+    "name": "Basilisk (3D)",
+    "head": "skins3d/basilisk_head.png",
+    "body": "skins3d/basilisk_body.png"
+   },
+   {
+    "id": "serpent",
+    "name": "Serpent (3D)",
+    "head": "skins3d/serpent_head.png",
+    "body": "skins3d/serpent_body.png"
+   },
+   {
+    "id": "ironclad",
+    "name": "Ironclad (3D)",
+    "head": "skins3d/ironclad_head.png",
+    "body": "skins3d/ironclad_body.png"
+   },
+   {
     "id": "scale",
     "name": "Scale",
     "head": "skins/scale_head.svg",
@@ -114,6 +144,21 @@
     "id": "cannon",
     "name": "Cannon (default)",
     "file": "cannon.svg"
+   },
+   {
+    "id": "heavy3d",
+    "name": "Heavy (3D)",
+    "file": "guns/heavy3d.png"
+   },
+   {
+    "id": "gatling3d",
+    "name": "Gatling (3D)",
+    "file": "guns/gatling3d.png"
+   },
+   {
+    "id": "rail3d",
+    "name": "Railgun (3D)",
+    "file": "guns/rail3d.png"
    },
    {
     "id": "twin",
@@ -259,6 +304,16 @@
     "id": "classic",
     "name": "Classic (default)",
     "file": "bulletSand3.png"
+   },
+   {
+    "id": "warhead3d",
+    "name": "Warhead (3D)",
+    "file": "missiles/warhead3d.png"
+   },
+   {
+    "id": "hornet3d",
+    "name": "Hornet (3D)",
+    "file": "missiles/hornet3d.png"
    },
    {
     "id": "rocket",

@@ -1,4 +1,4 @@
-import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS } from './shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
 import { MAP } from './shared/map.js';
 import { topUp } from './shared/loot.js';
@@ -9,6 +9,7 @@ import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
 import { TOUCH, attachTouch } from './touch.js';
+import { initSound, setMuted } from './sound.js';
 
 let ME = 'me';
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
@@ -156,9 +157,10 @@ function feedLine(parts, cls) {
   feed.append(line);
   while (feed.children.length > FEED_MAX) feed.firstChild.remove();
 }
+const feedIcon = (n) => Object.assign(document.createElement('img'), { src: `assets/icons/${n}.svg`, alt: '', className: 'feed-icon' });
 const name = (text, color) => Object.assign(document.createElement('b'), { textContent: text, style: `color:${color}` });
 function feedEvent(e) {
-  if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), ' killed ', name(e.v, e.vc)] : [name(e.v, e.vc), ' died'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
+  if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), feedIcon('gun'), name(e.v, e.vc)] : [feedIcon('core'), name(e.v, e.vc), ' crashed'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
   else if (e.t === 'capture') feedLine([name(e.k, e.c), ` captured the point${e.skill ? ` and got ${SKILL_UI[e.skill].name}` : ''}`], e.id === ME ? 'kill mine' : 'kill');
   else if (e.t === 'round') showRound(e);
   else if (e.t === 'zone') { if (e.reset) hideRound(); feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note'); }
@@ -177,6 +179,8 @@ function showRound(e) {
     li.append(who, Object.assign(document.createElement('span'), { textContent: `${r.k} / ${r.d}` }));
     return li;
   }));
+  const place = e.board.findIndex((r) => r.id === ME);
+  $('round-me').textContent = place < 0 ? '' : `Your place: #${place + 1}`;
   $('round-next').textContent = `Next round in ${Math.round((ROUND_PAUSE * TICK_MS) / 1000)} s: everybody starts again at level 0`;
   $('round').hidden = false;
   clearTimeout(roundTimer);
@@ -184,7 +188,7 @@ function showRound(e) {
 }
 
 let standingKey = '';
-const STANDING_ROWS = 8;
+const STANDING_ROWS = TOUCH ? 4 : 8;
 function standing() {
   const rows = ranking(state).map((r) => ({ id: r.d.id, d: r.d, kills: r.kills, deaths: r.deaths }));
   const key = JSON.stringify(rows.map((r) => [r.id, r.kills, r.deaths, r.d.alive]));
@@ -257,21 +261,33 @@ function frame(now) {
     alpha = acc / TICK_MS;
   }
   const me = state?.dragons[ME];
-  if (!me) { $('hud').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }
+  if (!me) { $('hud-stats').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }
   draw(ctx, canvas, state, ME, alpha, settings.glow, input.mouse());
   if (conn) $('dead').hidden = me.alive;
-  const hpFrac = me.alive ? Math.max(0, me.body[0].hp / me.body[0].max) : 0;
-  $('hud').style.setProperty('--hp', `${Math.round(hpFrac * 100)}%`);
-  $('hud').style.setProperty('--hpc', hpFrac > 0.5 ? '#5be08a' : hpFrac > 0.25 ? '#ffd24a' : '#ff5a4a');
-  const storm = me.alive && state.zone?.dps && !inZone(state, me.body[0].x, me.body[0].y);
-  const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean).join(' ') : '';
-  $('hud').textContent = me.alive
-    ? `HP ${Math.ceil(me.body[0].hp)}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}${flags ? `   ${flags}` : ''}${TOUCH ? '' : `\nModule cap at level ${me.level}: gun ${capOf('gun', me.level)}  rapid ${capOf('rapid', me.level)}  pod ${capOf('missile', me.level)}  shield ${capOf('shield', me.level)}`}`
-    : 'Dead';
+  hud(me);
   weaponBar(me);
   zoneBar(me);
   standing();
   raf = requestAnimationFrame(frame);
+}
+
+function hud(me) {
+  const bar = (id, frac, color) => { const el = $(id); el.style.width = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`; if (color) el.style.background = color; };
+  const head = me.alive ? me.body[0] : null, st = me.alive ? statsOf(me) : null, hp = head ? Math.max(0, head.hp) : 0;
+  const hpFrac = head ? hp / head.max : 0;
+  $('hud-lvl').textContent = me.level ?? 0;
+  bar('hud-hp-fill', hpFrac, hpFrac > 0.5 ? '#5be08a' : hpFrac > 0.25 ? '#ffd24a' : '#ff5a4a');
+  $('hud-hp').textContent = head ? `${Math.ceil(hp)} / ${head.max}` : 'DOWN';
+  $('hud-sh-bar').hidden = !st?.shieldMax;
+  if (st?.shieldMax) { bar('hud-sh-fill', me.shield / st.shieldMax); $('hud-sh').textContent = `${Math.ceil(me.shield)} / ${st.shieldMax}`; }
+  const frags = me.frags ?? 0;
+  bar('hud-xp-fill', frags >= MAX_FRAGS ? 1 : (frags % FRAGS_PER_LEVEL) / FRAGS_PER_LEVEL);
+  const storm = me.alive && state.zone?.dps && !inZone(state, head.x, head.y);
+  const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean) : [];
+  $('hud-stats').textContent = me.alive
+    ? [`DMG x${damageMult(me).toFixed(2)}`, `SIZE x${scaleOf(me).toFixed(2)}`, `LEN ${me.body.length}`, TOUCH ? '' : `CAP ${capOf('gun', me.level)}/${capOf('rapid', me.level)}/${capOf('missile', me.level)}/${capOf('shield', me.level)}`, ...flags].filter(Boolean).join('  ·  ')
+    : 'Dead';
+  $('hud').classList.toggle('alert', flags.length > 0);
 }
 
 let conn = null;
@@ -380,7 +396,12 @@ function goFullscreen() {
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
 }
 attachTouch($('game'), input);
-for (const id of ['btn-practice', 'btn-hotpot', 'btn-create', 'btn-join']) $(id).addEventListener('click', goFullscreen);
+for (const id of ['btn-practice', 'btn-hotpot', 'btn-create', 'btn-join']) $(id).addEventListener('click', () => { goFullscreen(); initSound(settings.sound); });
+const muteLabel = () => { $('btn-mute').textContent = settings.sound ? 'Sound on' : 'Muted'; $('btn-mute').classList.toggle('off', !settings.sound); };
+const toggleSound = () => { settings.sound = !settings.sound; saveSettings(settings); initSound(settings.sound); setMuted(!settings.sound); muteLabel(); };
+$('btn-mute').addEventListener('click', toggleSound);
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !screens.game.hidden && e.target.tagName !== 'INPUT') toggleSound(); });
+muteLabel();
 $('btn-practice').addEventListener('click', startPractice);
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);

@@ -1,6 +1,6 @@
 import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
-import { updateFx, drawFx } from './effects.js';
+import { updateFx, drawFx, setFocus, shakeOffset, flashAt } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
 import { drawMinimap } from './minimap.js';
 import { TOUCH } from './touch.js';
@@ -342,9 +342,12 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   const sx = (x) => (x - camX) * size;
   const sy = (y) => (y - camY) * size;
   const onScreen = (x, y, w, h) => sx(x + w) > 0 && sy(y + h) > 0 && sx(x) < W && sy(y) < H;
+  setFocus(meId, cam.x, cam.y);
+  const [shx, shy] = shakeOffset(now);
+  ctx.setTransform(dpr, 0, 0, dpr, shx * dpr, shy * dpr);
 
   ctx.fillStyle = '#05060a';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-20, -20, W + 40, H + 40);
 
   if (floorKey !== `${state.w}x${state.h}`) { floor = buildFloor(state.w, state.h); floorKey = `${state.w}x${state.h}`; }
   const vw = Math.min(viewW, state.w - camX), vh = Math.min(viewH, state.h - camY);
@@ -407,14 +410,17 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     const cx = sx(pk.x), cy = sy(pk.y);
     if (cx < -size || cy < -size || cx > W + size || cy > H + size) continue;
     if (pk.type === 'frag') {
+      const gem = tint('pickups/gem.png', pk.color), spin = now / 600 + pk.x;
       ctx.shadowBlur = glow ? size * 0.8 : 0;
       ctx.shadowColor = pk.color;
       ctx.fillStyle = pk.color;
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      square(ctx, cx, cy, FRAG_SIDE * size, Math.PI / 4);
+      if (gem) sprite(ctx, gem, cx, cy, FRAG_SIDE * size * 1.9 * (0.85 + 0.15 * Math.cos(spin)), FRAG_SIDE * size * 1.9, Math.sin(spin * 0.5) * 0.4);
+      else square(ctx, cx, cy, FRAG_SIDE * size, Math.PI / 4);
+      ctx.shadowBlur = 0;
       continue;
     }
-    const bob = Math.sin(now / 450 + pk.x * 3 + pk.y) * 0.08 * size;
+    const bob = Math.sin(now / 450 + pk.x * 3 + pk.y) * 0.08 * size, crate = tint('pickups/crate.png', pk.color);
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     square(ctx, cx + size * 0.12, cy + size * 0.22, PICKUP_SIDE * size * 0.9, 0, false);
@@ -422,7 +428,8 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     ctx.shadowColor = pk.color;
     ctx.fillStyle = pk.color;
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    square(ctx, cx, cy + bob, PICKUP_SIDE * size, 0);
+    if (crate) sprite(ctx, crate, cx, cy + bob, PICKUP_SIDE * size * 1.15, PICKUP_SIDE * size * 1.15, 0);
+    else square(ctx, cx, cy + bob, PICKUP_SIDE * size, 0);
     ctx.shadowBlur = 0;
     if (icons[pk.type]) {
       const s = PICKUP_SIDE * size * 0.82;
@@ -476,6 +483,15 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
       block(ctx, look, d.color, sx(pts[i].x), sy(pts[i].y), side, angle, i === 0);
       ctx.shadowBlur = 0;
       if (i) moduleMark(ctx, d.body[i].type, sx(pts[i].x), sy(pts[i].y), side, angle, size, glow, now);
+      const fl = flashAt(d.id, d.body[i].x, d.body[i].y);
+      if (fl > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = fl * 0.8;
+        ctx.fillStyle = '#fff';
+        square(ctx, sx(pts[i].x), sy(pts[i].y), side * 1.05, angle, false);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
     }
     ctx.shadowBlur = 0;
     if (!pts.length) continue;
@@ -584,7 +600,8 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   vig.addColorStop(0, 'rgba(0,0,0,0)');
   vig.addColorStop(1, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-20, -20, W + 40, H + 40);
 
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawMinimap(ctx, W, H, state, me, cam, { x: camX, y: camY, w: viewW, h: viewH });
 }
