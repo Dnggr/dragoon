@@ -54,8 +54,12 @@ const popup = (x, y, text, color, size = 0.55, life = 0.75, vy = -2.2) =>
   add({ kind: 'text', x: x + rand(-0.25, 0.25), y, vy, life, s0: size, s1: size * 0.85, a: 1, color, text });
 const glow = (x, y, s0, s1, life, color, a = 0.9) => add({ kind: 'glow', x, y, life, s0, s1, a, color, add: true });
 
+let fxQuality = 2;
+export const setFxQuality = (q) => { fxQuality = q; };
+const OPTIONAL = new Set(['spark', 'ember', 'img', 'glow', 'chunk']);
 function add(p) {
-  if (parts.length >= MAX) parts.shift();
+  if (fxQuality < 2 && OPTIONAL.has(p.kind) && Math.random() < (fxQuality === 0 ? 0.6 : 0.35)) return;
+  if (parts.length >= (fxQuality === 0 ? 250 : MAX)) parts.shift();
   parts.push({ vx: 0, vy: 0, rot: 0, vr: 0, s0: 0.3, s1: 0.3, a: 1, add: false, under: false, color: '#fff', ...p, t: 0 });
 }
 
@@ -213,14 +217,49 @@ export function addEvents(events) {
   for (const e of events) { HANDLERS[e.t]?.(e); SFX[e.t]?.(e); }
 }
 
+const ribbons = new Map();
+const TRAIL_LIFE = 0.55;
 function trails(state, alpha, dt) {
+  for (const r of ribbons.values()) r.live = false;
   for (const b of state.bullets) {
     if (b.kind !== 'missile') continue;
-    const x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha;
-    if (Math.random() < dt * 60) puff('fire', x, y, 0.35, 0.1, 0.2, 0.9, 0.2);
-    if (Math.random() < dt * 45) puff('smoke', x, y, 0.35, 1.3, 0.9, 0.4, 0.3);
-    if (Math.random() < dt * 60) glow(x, y, 0.6, 0.2, 0.08, '#ffb35e', 0.8);
+    const key = b.id ?? b, x = b.px + (b.x - b.px) * alpha, y = b.py + (b.y - b.py) * alpha;
+    const r = ribbons.get(key) ?? { pts: [] };
+    ribbons.set(key, r);
+    r.live = true;
+    const tail = r.pts[r.pts.length - 1];
+    if (!tail || Math.hypot(tail.x - x, tail.y - y) > 0.12) r.pts.push({ x, y, t: 0 });
+    if (Math.random() < dt * 14) puff('smoke', x, y, 0.3, 1.1, 0.8, 0.18, 0.25);
   }
+  for (const [key, r] of ribbons) {
+    for (const p of r.pts) p.t += dt;
+    while (r.pts.length && r.pts[0].t > TRAIL_LIFE) r.pts.shift();
+    if (!r.live && !r.pts.length) ribbons.delete(key);
+  }
+}
+
+function drawRibbons(ctx, sx, sy, size) {
+  ctx.lineCap = 'round';
+  for (const r of ribbons.values()) {
+    const p = r.pts;
+    for (let i = 1; i < p.length; i++) {
+      const u = p[i].t / TRAIL_LIFE;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.28 * (1 - u);
+      ctx.strokeStyle = '#c9ccd6';
+      ctx.lineWidth = size * (0.18 + u * 0.5);
+      ctx.beginPath(); ctx.moveTo(sx(p[i - 1].x), sy(p[i - 1].y)); ctx.lineTo(sx(p[i].x), sy(p[i].y)); ctx.stroke();
+      if (u > 0.3) continue;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1 - u / 0.3;
+      ctx.strokeStyle = u < 0.12 ? '#fff1b0' : '#ff9a3c';
+      ctx.lineWidth = size * 0.14 * (1 - u / 0.3) + 1;
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.lineCap = 'butt';
 }
 
 function auras(state, alpha, dt) {
@@ -233,7 +272,7 @@ function auras(state, alpha, dt) {
   }
 }
 
-export function clearFx() { parts.length = 0; jets.length = 0; flashes.length = 0; trauma = 0; }
+export function clearFx() { parts.length = 0; jets.length = 0; flashes.length = 0; trauma = 0; ribbons.clear(); }
 
 const jets = [];
 let clockS = 0, clashT = 0;
@@ -274,6 +313,7 @@ export function updateFx(state, alpha, now) {
 
 export function drawFx(ctx, sx, sy, size, layer) {
   const under = layer === 'under';
+  if (under) drawRibbons(ctx, sx, sy, size);
   if (under && sheets.jetpack) for (const j of jets) drawSheet(ctx, sheets.jetpack, clockS, sx(j.x), sy(j.y), j.rot, j.k * size);
   for (const p of parts) {
     if (p.under !== under) continue;

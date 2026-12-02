@@ -1,6 +1,6 @@
 import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
-import { updateFx, drawFx, setFocus, shakeOffset, flashAt } from './effects.js';
+import { updateFx, drawFx, setFocus, shakeOffset, flashAt, setFxQuality } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
 import { drawMinimap } from './minimap.js';
 import { TOUCH } from './touch.js';
@@ -160,6 +160,25 @@ function moduleMark(ctx, type, x, y, side, angle, size, glow, now) {
   if (type !== 'gun' && icons[type]) ctx.drawImage(icons[type], x - side * 0.3, y - side * 0.3, side * 0.6, side * 0.6);
 }
 
+function bolt(ctx, x, y, len, w, color) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  const streak = ctx.createLinearGradient(x - len, y, x, y);
+  streak.addColorStop(0, 'rgba(0,0,0,0)');
+  streak.addColorStop(1, color);
+  ctx.strokeStyle = streak;
+  ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(x - len, y); ctx.lineTo(x, y); ctx.stroke();
+  const g = ctx.createRadialGradient(x, y, 0, x, y, w * 1.6);
+  g.addColorStop(0, '#fff');
+  g.addColorStop(0.3, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - w * 1.6, y - w * 1.6, w * 3.2, w * 3.2);
+  ctx.restore();
+}
+
 export function drawLookPreview(canvas, look, color) {
   const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height, u = H * 0.62;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -178,7 +197,8 @@ export function drawLookPreview(canvas, look, color) {
     ctx.save(); ctx.translate(hx, y); ctx.rotate(Math.PI / 2); ctx.drawImage(gun, -w / 2, -len, w, len); ctx.restore();
   }
   const b = tint(fileOf('bullet', look.bullet), color), m = img(fileOf('missile', look.missile));
-  if (b) sprite(ctx, b, W * 0.8, y - H * 0.2, 0.21 * u, 0.56 * u, Math.PI / 2);
+  if (look.bullet === 'classic') bolt(ctx, W * 0.84, y - H * 0.2, u * 0.7, u * 0.14, color);
+  else if (b) sprite(ctx, b, W * 0.8, y - H * 0.2, 0.21 * u, 0.56 * u, Math.PI / 2);
   if (m) sprite(ctx, m, W * 0.9, y + H * 0.2, 0.28 * u, 0.98 * u, Math.PI / 2);
 }
 
@@ -197,6 +217,8 @@ export function drawThumb(canvas, kind, id, color) {
     if (!gun) return;
     const len = W * 0.78, w = (len * gun.width) / gun.height;
     ctx.save(); ctx.translate(W * 0.1, y); ctx.rotate(Math.PI / 2); ctx.drawImage(gun, -w / 2, -len, w, len); ctx.restore();
+  } else if (kind === 'bullet' && id === 'classic') {
+    bolt(ctx, W * 0.72, y, W * 0.5, H * 0.16, color);
   } else {
     const im = kind === 'bullet' ? tint(fileOf('bullet', id), color) : img(fileOf('missile', id));
     if (!im) return;
@@ -209,9 +231,18 @@ export function toWorld(px, py) {
   return { x: lastView.camX + px / lastView.size, y: lastView.camY + py / lastView.size };
 }
 
-const MAX_DPR_TOUCH = 2;
+const DPR_BY_QUALITY = [1, 1.5, 2];
+let quality = TOUCH ? 1 : 2;
+export const getQuality = () => quality;
+setFxQuality(quality);
+export function setQuality(canvas, q) {
+  if (q === quality) return;
+  quality = q;
+  setFxQuality(q);
+  resize(canvas);
+}
 export function resize(canvas) {
-  const dpr = Math.min(window.devicePixelRatio || 1, TOUCH ? MAX_DPR_TOUCH : 4);
+  const dpr = Math.min(window.devicePixelRatio || 1, TOUCH || quality < 2 ? DPR_BY_QUALITY[quality] : 4);
   canvas.width = canvas.clientWidth * dpr;
   canvas.height = canvas.clientHeight * dpr;
 }
@@ -354,7 +385,7 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   ctx.drawImage(floor, camX * FLOOR_PX, camY * FLOOR_PX, vw * FLOOR_PX, vh * FLOOR_PX, sx(camX), sy(camY), vw * size, vh * size);
 
   ctx.fillStyle = 'rgba(255,255,255,0.02)';
-  for (let gx = Math.floor(camX / 8) * 8; gx < camX + viewW; gx += 8) {
+  if (quality > 0) for (let gx = Math.floor(camX / 8) * 8; gx < camX + viewW; gx += 8) {
     for (let gy = Math.floor(camY / 8) * 8; gy < camY + viewH; gy += 8) {
       if (gx >= 0 && gy >= 0 && gx < state.w && gy < state.h && ((gx + gy) / 8) % 2 === 0) ctx.fillRect(sx(gx), sy(gy), 8 * size, 8 * size);
     }
@@ -575,33 +606,65 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     const owner = state.dragons[b.owner], color = owner?.color ?? '#ffd27a', look = owner?.look || DEFAULT_LOOK;
     const ang = Math.atan2(b.vy, b.vx) + Math.PI / 2;
     ctx.globalAlpha = Math.min(1, b.ttl / 5);
+    const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
     if (b.kind === 'missile') {
-      ctx.shadowBlur = glow ? size * 0.9 : 0;
-      ctx.shadowColor = '#ff9a3c';
+      const ex = x - ux * 0.62 * size, ey = y - uy * 0.62 * size, flick = 0.8 + 0.2 * Math.sin(now / 30 + x);
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, size * 0.6 * flick);
+      g.addColorStop(0, 'rgba(255,240,180,0.95)');
+      g.addColorStop(0.35, 'rgba(255,150,60,0.6)');
+      g.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(ex - size, ey - size, size * 2, size * 2);
+      ctx.globalCompositeOperation = 'source-over';
       const mis = img(fileOf('missile', look.missile));
       if (mis) sprite(ctx, mis, x, y, 0.4 * size, 1.4 * size, ang);
       else { ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(x, y, 0.25 * size, 0, Math.PI * 2); ctx.fill(); }
       continue;
     }
+    const bk = b.kind === 'auto' ? 0.6 : 1, len = 1.1 * bk * size, tx = x - ux * len, ty = y - uy * len;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    const streak = ctx.createLinearGradient(tx, ty, x, y);
+    streak.addColorStop(0, 'rgba(0,0,0,0)');
+    streak.addColorStop(1, color);
+    ctx.strokeStyle = streak;
+    ctx.lineWidth = 0.2 * bk * size;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 0.07 * bk * size;
+    ctx.beginPath(); ctx.moveTo(x - ux * len * 0.45, y - uy * len * 0.45); ctx.lineTo(x, y); ctx.stroke();
+    ctx.lineCap = 'butt';
+    if (quality === 0) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(x, y, BULLET_R * bk * size, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      continue;
+    }
+    if (look.bullet === 'classic' || !img(fileOf('bullet', look.bullet))) {
+      const r = BULLET_R * 1.6 * bk * size, g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+      g.addColorStop(0, '#fff');
+      g.addColorStop(0.3, color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r * 2.2, y - r * 2.2, r * 4.4, r * 4.4);
+      ctx.globalCompositeOperation = 'source-over';
+      continue;
+    }
+    ctx.globalCompositeOperation = 'source-over';
     const shot = tint(fileOf('bullet', look.bullet), color);
     ctx.shadowBlur = glow ? size * 0.6 : 0;
     ctx.shadowColor = color;
-    const bk = b.kind === 'auto' ? 0.6 : 1;
-    if (shot) sprite(ctx, shot, x, y, 0.3 * size * bk, 0.8 * size * bk, ang);
-    else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, BULLET_R * size * bk, 0, Math.PI * 2); ctx.fill(); }
+    if (shot) sprite(ctx, shot, x, y, 0.26 * size * bk, 0.62 * size * bk, ang);
+    ctx.shadowBlur = 0;
   }
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
   drawFx(ctx, sx, sy, size, 'over');
 
-  embers(ctx, W, H, size, camX, camY, now);
-
-  const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.78);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.55)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(-20, -20, W + 40, H + 40);
+  if (quality > 1) embers(ctx, W, H, size, camX, camY, now);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawMinimap(ctx, W, H, state, me, cam, { x: camX, y: camY, w: viewW, h: viewH });
+  drawMinimap(ctx, W, H, state, me, quality, cam, { x: camX, y: camY, w: viewW, h: viewH });
 }

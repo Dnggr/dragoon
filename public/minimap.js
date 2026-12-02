@@ -115,10 +115,34 @@ function frame(ctx, cx, cy, R) {
   ctx.restore();
 }
 
-export function drawMinimap(ctx, W, H, state, me, head, view) {
-  if (layerKey !== `${state.w}x${state.h}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}`; }
+let cache, frameNo = 0;
+export function drawMinimap(ctx, W, H, state, me, quality, head, view) {
+  if (quality === 2) return paint(ctx, W, H, state, me, head, view);
+  const dpr = ctx.getTransform().a, { R, cx, cy } = geom(W, H), x0 = cx - R - 10, y0 = cy - R - 10, side = R * 2 + 20;
+  const px = Math.round(side * dpr);
+  if (!cache || cache.width !== px) {
+    cache = document.createElement('canvas');
+    cache.width = cache.height = px;
+    frameNo = 0;
+  }
+  if (frameNo++ % (quality === 0 ? 3 : 2) === 0) {
+    const g = cache.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, px, px);
+    g.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+    paint(g, W, H, state, me, head, view);
+  }
+  ctx.drawImage(cache, x0, y0, side, side);
+}
+
+function geom(W, H) {
   const R = (TOUCH ? Math.min(130, Math.max(84, W * 0.13)) : Math.min(220, Math.max(140, W * 0.15))) / 2;
-  const cx = TOUCH ? W / 2 : W - R - MARGIN, cy = H - R - (TOUCH && H > W ? 150 : MARGIN);
+  return { R, cx: TOUCH ? W / 2 : W - R - MARGIN, cy: H - R - (TOUCH && H > W ? 150 : MARGIN) };
+}
+
+function paint(ctx, W, H, state, me, head, view) {
+  if (layerKey !== `${state.w}x${state.h}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}`; }
+  const { R, cx, cy } = geom(W, H);
   const c = me?.alive ? head : { x: view.x + view.w / 2, y: view.y + view.h / 2 }, k = R / RANGE;
   const mx = (wx) => cx + (wx - c.x) * k, my = (wy) => cy + (wy - c.y) * k;
   const toward = (x, y) => Math.atan2(y - c.y, x - c.x);

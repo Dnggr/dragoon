@@ -51,6 +51,7 @@ label { display: flex; align-items: center; gap: 12px; }
 input[type="color"] { width: 56px; height: 38px; padding: 2px; background: var(--panel); border: 1px solid #2b3345; border-radius: 8px; }
 
 #game { position: fixed; inset: 0; }
+#game::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.55) 100%); }
 canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/crosshair_white_large.png) 25 25, crosshair; }
 #hud { pointer-events: none; position: absolute; top: 12px; left: 12px; display: flex; gap: 10px; align-items: stretch; padding: 8px 12px 8px 8px; min-width: 300px; background: linear-gradient(180deg, rgba(20,24,34,0.85), rgba(8,10,16,0.85)); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-variant-numeric: tabular-nums; }
 #hud.alert { border-color: rgba(255,90,74,0.7); box-shadow: 0 0 18px rgba(255,90,74,0.35); }
@@ -68,8 +69,9 @@ canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/c
 #hud .bar.xp i { background: linear-gradient(90deg, #ffd24a, #ffe9a8); }
 #hud p { margin: 1px 0 0; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
 #btn-leave { position: absolute; top: 12px; right: 12px; min-width: 0; padding: 8px 14px; }
-#btn-mute { position: absolute; top: 12px; right: 92px; min-width: 0; padding: 8px 12px; font-size: 13px; font-weight: 500; }
-#btn-mute.off { color: var(--muted); text-decoration: line-through; }
+#btn-mute, #btn-music { position: absolute; top: 12px; right: 92px; min-width: 0; padding: 8px 12px; font-size: 13px; font-weight: 500; }
+#btn-music { right: 152px; }
+#btn-mute.off, #btn-music.off { color: var(--muted); text-decoration: line-through; }
 #controls { position: absolute; bottom: 12px; left: 12px; max-width: min(560px, calc(100vw - 280px)); color: var(--muted); font-size: 13px; background: rgba(0,0,0,0.55); border-radius: 8px; }
 #controls summary { cursor: pointer; padding: 6px 12px; user-select: none; }
 #controls p { margin: 0; padding: 0 12px 10px; max-height: 50vh; overflow-y: auto; line-height: 1.4; }
@@ -144,7 +146,8 @@ body.touch #zone { top: max(6px, env(safe-area-inset-top)); font-size: 11px; pad
 body.touch #feed { top: 36px; font-size: 12px; }
 body.touch #standing { top: 44px; right: max(8px, env(safe-area-inset-right)); min-width: 130px; padding: 5px 9px; font-size: 11px; }
 body.touch #btn-leave { top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 6px 12px; z-index: 10; }
-body.touch #btn-mute { top: max(6px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 76px); padding: 6px 10px; z-index: 10; font-size: 12px; }
+body.touch #btn-mute, body.touch #btn-music { top: max(6px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 76px); padding: 6px 10px; z-index: 10; font-size: 12px; }
+body.touch #btn-music { right: calc(max(8px, env(safe-area-inset-right)) + 128px); }
 body.touch #dead { bottom: 6%; z-index: 10; padding: 14px 22px; }
 body.touch #dead button { min-width: 160px; padding: 14px 18px; }
 

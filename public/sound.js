@@ -20,6 +20,7 @@ export function initSound(on) {
 }
 
 export const setMuted = (m) => { muted = m; };
+export const audio = () => (ac ? { ac, out, noiseBuf } : null);
 
 function env(g, t, vol, attack, dur) {
   g.gain.setValueAtTime(0.0001, t);

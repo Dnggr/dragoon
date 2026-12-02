@@ -4,18 +4,26 @@ import { MAP } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
-import { draw, resize, toWorld, drawLookPreview, drawThumb, onSpriteLoad } from './render.js';
+import { draw, resize, toWorld, drawLookPreview, drawThumb, onSpriteLoad, getQuality, setQuality } from './render.js';
 import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
 import { TOUCH, attachTouch } from './touch.js';
 import { initSound, setMuted } from './sound.js';
+import { startMusic, stopMusic, setIntensity } from './music.js';
 
 let ME = 'me';
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
 const BOTS_PER_LEVEL = 4;
 const BOT_RESPAWN = 100;
 const $ = (id) => document.getElementById(id);
+const put = (el, key, v) => {
+  if (el[`_${key}`] === v) return;
+  el[`_${key}`] = v;
+  if (key === 'text') el.textContent = v;
+  else if (key.startsWith('--')) el.style.setProperty(key, v);
+  else el.style[key] = v;
+};
 const sec = (ticks) => +(ticks * TICK_MS / 1000).toFixed(1);
 const SKILL_UI = {
   boost:  { name: 'Wing Boost',     color: '#b98cff', tip: `${sec(BOOST_TICKS)} s of x${BOOST_MULT} speed, a dash and a way out of a wall (ignores the wall slow)` },
@@ -102,6 +110,7 @@ function startPractice() {
   resize(canvas);
   spawnMe();
   bots.forEach(spawnBot);
+  if (settings.music) startMusic();
   last = performance.now();
   acc = 0;
   cancelAnimationFrame(raf);
@@ -110,6 +119,7 @@ function startPractice() {
 
 function leave() {
   hideRound();
+  stopMusic();
   if (conn) return closeRoom();
   input.reset();
   cancelAnimationFrame(raf);
@@ -209,9 +219,9 @@ function standing() {
 function weaponBar(me) {
   const set = (id, value, sub, fill) => {
     const el = $(`w-${id}`);
-    el.querySelector('b').textContent = value;
-    el.querySelector('small').textContent = sub;
-    el.style.setProperty('--fill', `${Math.round(fill * 100)}%`);
+    put(el.querySelector('b'), 'text', value);
+    put(el.querySelector('small'), 'text', sub);
+    put(el, '--fill', `${Math.round(fill * 100)}%`);
   };
   const st = statsOf(me), secs = (ticks) => (ticks * TICK_MS / 1000).toFixed(1);
   set('gun', `${st.guns}/${MAX_GUNS}`, `barrels, range ${WEAPONS.basic.range}${st.autos ? `, +${st.autos} auto tail` : ''}`, st.guns / MAX_GUNS);
@@ -244,11 +254,27 @@ function zoneBar(me) {
   }
   if (pt) parts.push(pt.wait > 0 ? 'Point: captured, moving soon' : `Point: ${pt.owner ? `${state.dragons[pt.owner]?.name ?? '?'} ${Math.round((100 * pt.p) / POINT_TICKS)}%` : 'free'}${pt.n > 1 ? ' (contested)' : ''}`);
   $('zone').hidden = !parts.length;
-  $('zone').textContent = parts.join('   |   ');
-  $('game').classList.toggle('in-storm', me.alive && !inZone(state, me.body[0].x, me.body[0].y) && !!z?.dps);
+  put($('zone'), 'text', parts.join('   |   '));
+  const storm = me.alive && !inZone(state, me.body[0].x, me.body[0].y) && !!z?.dps;
+  $('game').classList.toggle('in-storm', storm);
+  setIntensity(!z || z.stage === 'over' ? 1 : z.phase === 0 && z.stage === 'wait' ? 0 : storm || z.phase >= 3 ? 2 : 1);
+}
+
+let ftAvg = 16.7, lastFrame = 0, qClock = 0, qMax = TOUCH ? 2 : 2;
+function adaptQuality(now) {
+  const dt = now - lastFrame;
+  lastFrame = now;
+  if (dt <= 0 || dt > 250) return;
+  ftAvg += (dt - ftAvg) * 0.05;
+  qClock += dt;
+  const q = getQuality();
+  if (qClock > 2000 && ftAvg > 21 && q > 0) { qMax = q - 1; setQuality(canvas, q - 1); qClock = 0; ftAvg = 16.7; }
+  else if (qClock > 8000 && ftAvg < 17.5 && q < qMax) { setQuality(canvas, q + 1); qClock = 0; }
+  else if (qClock > 8000) qClock = 0;
 }
 
 function frame(now) {
+  adaptQuality(now);
   let alpha;
   if (conn) {
     const f = buf.frame(now);
@@ -263,6 +289,7 @@ function frame(now) {
   const me = state?.dragons[ME];
   if (!me) { $('hud-stats').textContent = 'Joining...'; raf = requestAnimationFrame(frame); return; }
   draw(ctx, canvas, state, ME, alpha, settings.glow, input.mouse());
+  if (conn) sendInput(false, now);
   if (conn) $('dead').hidden = me.alive;
   hud(me);
   weaponBar(me);
@@ -272,21 +299,21 @@ function frame(now) {
 }
 
 function hud(me) {
-  const bar = (id, frac, color) => { const el = $(id); el.style.width = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`; if (color) el.style.background = color; };
+  const bar = (id, frac, color) => { const el = $(id); put(el, 'width', `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`); if (color) put(el, 'background', color); };
   const head = me.alive ? me.body[0] : null, st = me.alive ? statsOf(me) : null, hp = head ? Math.max(0, head.hp) : 0;
   const hpFrac = head ? hp / head.max : 0;
-  $('hud-lvl').textContent = me.level ?? 0;
+  put($('hud-lvl'), 'text', String(me.level ?? 0));
   bar('hud-hp-fill', hpFrac, hpFrac > 0.5 ? '#5be08a' : hpFrac > 0.25 ? '#ffd24a' : '#ff5a4a');
-  $('hud-hp').textContent = head ? `${Math.ceil(hp)} / ${head.max}` : 'DOWN';
+  put($('hud-hp'), 'text', head ? `${Math.ceil(hp)} / ${head.max}` : 'DOWN');
   $('hud-sh-bar').hidden = !st?.shieldMax;
-  if (st?.shieldMax) { bar('hud-sh-fill', me.shield / st.shieldMax); $('hud-sh').textContent = `${Math.ceil(me.shield)} / ${st.shieldMax}`; }
+  if (st?.shieldMax) { bar('hud-sh-fill', me.shield / st.shieldMax); put($('hud-sh'), 'text', `${Math.ceil(me.shield)} / ${st.shieldMax}`); }
   const frags = me.frags ?? 0;
   bar('hud-xp-fill', frags >= MAX_FRAGS ? 1 : (frags % FRAGS_PER_LEVEL) / FRAGS_PER_LEVEL);
   const storm = me.alive && state.zone?.dps && !inZone(state, head.x, head.y);
   const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean) : [];
-  $('hud-stats').textContent = me.alive
+  put($('hud-stats'), 'text', me.alive
     ? [`DMG x${damageMult(me).toFixed(2)}`, `SIZE x${scaleOf(me).toFixed(2)}`, `LEN ${me.body.length}`, TOUCH ? '' : `CAP ${capOf('gun', me.level)}/${capOf('rapid', me.level)}/${capOf('missile', me.level)}/${capOf('shield', me.level)}`, ...flags].filter(Boolean).join('  ·  ')
-    : 'Dead';
+    : 'Dead');
   $('hud').classList.toggle('alert', flags.length > 0);
 }
 
@@ -310,6 +337,7 @@ function openRoom(first) {
 
 function closeRoom(msg = '') {
   hideRound();
+  stopMusic();
   conn?.close();
   conn = null;
   clearInterval(sender);
@@ -358,14 +386,20 @@ function startOnline(m) {
   input.reset();
   clearInterval(sender);
   sender = setInterval(sendInput, TICK_MS);
+  if (settings.music) startMusic();
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
 }
 
 const r2 = (n) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined);
-function sendInput() {
+let lastSent = '', lastSentAt = 0;
+function sendInput(force = true, now = performance.now()) {
   const me = state?.dragons[ME], a = me?.alive && me.body.length ? aimInput(me) : {};
-  conn?.send({ t: 'input', angle: r2(input.angle()), aim: r2(a.aim), aimX: r2(a.aimX), aimY: r2(a.aimY), fire: input.firing(), cast: input.casting(), skill: input.skilling() });
+  const msg = JSON.stringify({ t: 'input', angle: r2(input.angle()), aim: r2(a.aim), aimX: r2(a.aimX), aimY: r2(a.aimY), fire: input.firing(), cast: input.casting(), skill: input.skilling() });
+  if (!force && (msg === lastSent || now - lastSentAt < 16)) return;
+  lastSent = msg;
+  lastSentAt = now;
+  conn?.sendRaw(msg);
 }
 
 const code = () => $('join-code').value.trim().toUpperCase();
@@ -397,10 +431,21 @@ function goFullscreen() {
 }
 attachTouch($('game'), input);
 for (const id of ['btn-practice', 'btn-hotpot', 'btn-create', 'btn-join']) $(id).addEventListener('click', () => { goFullscreen(); initSound(settings.sound); });
-const muteLabel = () => { $('btn-mute').textContent = settings.sound ? 'Sound on' : 'Muted'; $('btn-mute').classList.toggle('off', !settings.sound); };
+const muteLabel = () => {
+  $('btn-mute').textContent = 'SFX';
+  $('btn-mute').classList.toggle('off', !settings.sound);
+  $('btn-music').textContent = 'Music';
+  $('btn-music').classList.toggle('off', !settings.music);
+};
+const toggleMusic = () => { settings.music = !settings.music; saveSettings(settings); initSound(settings.sound); if (settings.music && !screens.game.hidden) startMusic(); else stopMusic(); muteLabel(); };
+$('btn-music').addEventListener('click', toggleMusic);
 const toggleSound = () => { settings.sound = !settings.sound; saveSettings(settings); initSound(settings.sound); setMuted(!settings.sound); muteLabel(); };
 $('btn-mute').addEventListener('click', toggleSound);
-window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !screens.game.hidden && e.target.tagName !== 'INPUT') toggleSound(); });
+window.addEventListener('keydown', (e) => {
+  if (screens.game.hidden || e.target.tagName === 'INPUT') return;
+  if (e.code === 'KeyM') toggleSound();
+  if (e.code === 'KeyN') toggleMusic();
+});
 muteLabel();
 $('btn-practice').addEventListener('click', startPractice);
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));

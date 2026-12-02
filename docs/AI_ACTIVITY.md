@@ -383,3 +383,27 @@ E faster start: while the first zone waits, dragons spawn within `START_R` = 70 
 A sprites: `tools/blender/sprites.py` (replaces the test `skin.py`) renders 5 skins (Drake, Wyvern, Basilisk, Serpent, Ironclad), a shard gem and an orb crate (both tinted, gems spin), 3 guns (Heavy, Gatling, Railgun) and 2 missiles (Warhead, Hornet), 17 PNGs in about 6 s. Added to the manifest by `gen-sprites.mjs`.
 Testing done: `test-modules`, `test-net`, `test-hotpot` all pass. Headless Chromium at 1280x720, 1280x900 (mouse), 844x390, 667x375, 740x360, 390x844 (touch): no page errors; effects checked by firing test events at a running Practice; sound plays without errors and mute toggles by button and M; zone pill, HUD and buttons do not overlap on small phones; all new sprites show in the picker and in the game.
 NOT tested: hearing the sounds (headless), a real phone (frame rate with the new effects and 12 bots), online play with the new hit event fields against the deployed server (the server must be redeployed so hits carry the numbers; old server = no damage numbers online, nothing breaks).
+
+## 2026-12-02: Session 29 (bullets, missiles, music)
+User asked: fix the bullets and missiles; add a looping music track, made by me.
+Found (screenshots of a Practice fight): the default bullet was a flat red slug sprite with no glow or trail; the default missile was a beige crayon; the missile trail was a chain of dark smoke blobs with orange rings.
+Changed: `public/render.js` (tracer streak with a white core behind every bullet, the default bullet is now a glowing bolt, picked bullet sprites drawn a bit smaller on top of the tracer; missile exhaust glow; `bolt()` also used by the menu preview and the Bullet tab), `public/effects.js` (missile ribbons replace the fire-ring puffs, lighter and fewer smoke puffs), `tools/gen-sprites.mjs` + manifest (default bullet named "Bolt", default missile = Warhead 3D, the separate Warhead entry removed; a saved `warhead3d` falls back to the default, which is the same picture).
+Music: new `public/music.js`, an original loop composed as code (A minor, 112 BPM, Am F C G, bass, pad, echo arpeggio, drums, lead), intensity follows the zone. In-game buttons are now "Music" (N) and "SFX" (M), each saved.
+Testing done: all tests pass; headless Chromium: no page errors, music signal present at the output (peak 0.025 at the calm level, before raising VOLUME 0.32 -> 0.5), silent after N and after Leave, buttons show the off state; screenshots of tracers, missile trail and exhaust checked by eye.
+NOT tested: how the music sounds to a human (I cannot hear it), the music on a phone, a long session with the music on (CPU).
+
+## 2026-12-02: Session 30 (phone performance and online delay)
+User asked: the game is laggy and delayed on phones; optimize it.
+Measured (headless Chromium, 844x390 phone, 3x screen, Practice with 12 bots, CPU slowed 8x, 12 s): before 30 fps (p95 frame 50 ms); after 53 fps (p95 33 ms). The biggest single cost was `dist()` in `sim.js collect` (pickup collection, 15% of CPU).
+Changed:
+- `public/shared/sim.js collect`: box check plus squared distance instead of `Math.hypot` for every pickup, every dragon, every tick.
+- `public/render.js`: quality levels 0/1/2 (`getQuality`/`setQuality`). Phones start at 1 (canvas 1.5x pixels instead of 2x), PC at 2. Level 0: 1x pixels, no floor grid, plain bullet dots. Embers only at level 2. The vignette moved from a per-frame canvas gradient to CSS (`#game::before`).
+- `public/main.js adaptQuality`: frame-time average; drops a level after 2 s above 21 ms; tries going back up after 8 s under 17.5 ms, never above the last level that was too slow.
+- `public/effects.js`: below level 2, some optional particles are skipped (sparks, embers, glows, chunks) and the cap is lower at level 0.
+- `public/minimap.js`: below level 2, the radar is drawn into a small cached canvas every 2nd (or 3rd) frame.
+- `public/main.js` HUD: text and bar styles are written only when they change (`put`).
+Delay (online):
+- Input is now sent as soon as it changes (at most every 16 ms) instead of waiting for the 50 ms timer.
+- `public/net.js`: interpolation delay adapts to measured snapshot jitter, 1.2 to 3 ticks (was a fixed 2), so a steady connection shows the world ~40 ms sooner.
+Testing done: all three test suites pass; profiles before/after as above; screenshot at quality 0 checked by eye; no page errors.
+NOT tested: a real phone, a real online match (needs the Vercel deploy; the server is unchanged). Render free plan still sleeps and adds ping from Singapore; that is not fixable in code.

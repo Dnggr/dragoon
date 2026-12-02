@@ -687,8 +687,8 @@ function cutDead(s, d) {
 function collect(s, d) {
   const h = d.body[0], range = PICKUP_RANGE * scaleOf(d);
   for (let i = s.pickups.length - 1; i >= 0; i--) {
-    const p = s.pickups[i];
-    if (dist(h.x, h.y, p.x, p.y) > range) continue;
+    const p = s.pickups[i], dx = p.x - h.x, dy = p.y - h.y;
+    if (dx > range || dx < -range || dy > range || dy < -range || dx * dx + dy * dy > range * range) continue;
     s.pickups.splice(i, 1);
     s.events.push({ t: 'pickup', x: p.x, y: p.y, c: p.color, orb: p.type !== 'frag' });
     if (p.type === 'frag') { eatShard(s, d); continue; }

@@ -21,24 +21,27 @@ export function connect(url, h) {
     };
   };
   attempt();
-  return { send: (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); }, close: () => { stopped = true; ws?.close(); } };
+  const sendRaw = (text) => { if (ws?.readyState === 1) ws.send(text); };
+  return { send: (o) => sendRaw(JSON.stringify(o)), sendRaw, close: () => { stopped = true; ws?.close(); } };
 }
 
-const DELAY = 2;
+const DELAY_MIN = 1.2;
+const DELAY_MAX = 3;
 const KEEP = 30;
 const QUEUE_MAX = 200;
 const TELEPORT = 5;
 
 export function createBuffer(onEvents) {
-  let snaps, queue, pickups, pickupList, score, rt, prev, view;
+  let snaps, queue, pickups, pickupList, score, rt, prev, view, jitter;
   let roster = {};
   const reset = (full = []) => {
-    snaps = []; queue = []; rt = null; prev = 0; score = {};
+    snaps = []; queue = []; rt = null; prev = 0; score = {}; jitter = 0.35;
     pickups = new Map(full.map((p) => [p[0], unpackPickup(p)]));
     pickupList = [...pickups.values()];
     view = { tick: 0, w: MAP.w, h: MAP.h, walls: MAP.walls, dragons: {}, pickups: pickupList, bullets: [], mines: [], score, zone: null, point: null, events: [] };
   };
   reset();
+  const delay = () => Math.min(DELAY_MAX, Math.max(DELAY_MIN, 1 + jitter * 3));
 
   function apply(s, withEvents) {
     let moved = false;
@@ -66,8 +69,9 @@ export function createBuffer(onEvents) {
     reset,
     setRoster(players) { roster = Object.fromEntries(players.map((p) => [p.id, p])); },
     push(msg) {
-      const s = decode(msg);
+      const s = decode(msg), before = snaps.at(-1);
       s.at = performance.now();
+      if (before) jitter += (Math.min(3, Math.abs((s.at - before.at) / TICK_MS / Math.max(1, s.k - before.k) - 1)) - jitter) * 0.05;
       snaps.push(s);
       queue.push(s);
       if (snaps.length > KEEP) snaps.shift();
@@ -80,7 +84,7 @@ export function createBuffer(onEvents) {
     frame(now) {
       const last = snaps.at(-1);
       if (!last) return null;
-      const target = last.k + (now - last.at) / TICK_MS - DELAY;
+      const target = last.k + (now - last.at) / TICK_MS - delay();
       if (rt === null || Math.abs(target - rt) > 6) rt = target;
       else rt += (now - prev) / TICK_MS + (target - rt) * 0.05;
       rt = Math.min(rt, last.k);

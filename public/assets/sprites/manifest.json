@@ -232,7 +232,7 @@
   "items": [
    {
     "id": "classic",
-    "name": "Classic (default)",
+    "name": "Bolt (default)",
     "file": "bulletSand1.png"
    },
    {
@@ -302,12 +302,7 @@
   "items": [
    {
     "id": "classic",
-    "name": "Classic (default)",
-    "file": "bulletSand3.png"
-   },
-   {
-    "id": "warhead3d",
-    "name": "Warhead (3D)",
+    "name": "Warhead (default)",
     "file": "missiles/warhead3d.png"
    },
    {
