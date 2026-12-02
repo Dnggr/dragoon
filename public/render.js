@@ -8,6 +8,7 @@ import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx } from './effects.js';
 import { ZONES, EMBLEM } from './shared/map.js';
 import { drawMinimap } from './minimap.js';
+import { TOUCH } from './touch.js';
 
 const VIEW_W = 32;                 // world units visible across the screen for a small dragon
 const ZOOM_PER_SIZE = 0.8;         // view width grows by 0.8 per +1.0 of dragon "bulk" (shard size AND length, see bulkOf in sim.js)
@@ -208,8 +209,9 @@ export function toWorld(px, py) {
   return { x: lastView.camX + px / lastView.size, y: lastView.camY + py / lastView.size };
 }
 
+const MAX_DPR_TOUCH = 2;           // phones report 3x: that is 2.25x the pixels for little gain, so the canvas is capped
 export function resize(canvas) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, TOUCH ? MAX_DPR_TOUCH : 4);
   canvas.width = canvas.clientWidth * dpr;
   canvas.height = canvas.clientHeight * dpr;
 }

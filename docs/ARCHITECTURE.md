@@ -28,12 +28,13 @@ dragoon/
   docs/
     CHECKLIST.md  ARCHITECTURE.md  AI_ACTIVITY.md  GAME_DESIGN.md  sketch.png
   public/                 <- deployed to Vercel
-    index.html  style.css  config.js (SERVER_URL, public, not a secret)
+    index.html  style.css  config.js (SERVER_URL, public, not a secret)  manifest.webmanifest (Add to Home Screen: fullscreen, landscape)
     assets/               <- icons/*.svg (own CC0 icons; dragon.svg is game-icons.net CC BY 3.0), sprites/ (own cannon.svg, Kenney PNGs CC0, own bundle: skins/ guns/ bullets/ missiles/ + manifest.json + preview.html, wired in since Session 13), CREDITS.md
     main.js               <- boot, screen switching, game loop, HUD, look pickers
     looks.js              <- cosmetic ids (skin, gun, bullet, missile) -> image files via sprites/manifest.json; cleanLook, randomLook
     settings.js           <- localStorage (name, color, glow, skin, gun, bullet, missile, skill, bots, battle)
-    input.js              <- WASD/arrows -> steering angle; mouse position + held left button (right click in Phase 6)
+    input.js              <- WASD/arrows -> steering angle; mouse position + held left button (right click in Phase 6); touch state from touch.js (angle, aim stick, two buttons)
+    touch.js              <- phones (`(pointer: coarse)`): builds the floating sticks and reports to input.setTouch(); exports TOUCH, which render / minimap / settings use to adapt
     render.js             <- canvas, sprite dragons, barrels, bullets, camera + zoom + cursor pan, interpolation, glow
     effects.js            <- particles (muzzle, hits, explosions, rings, trails) fed by state.events; client only
     minimap.js            <- corner minimap (zones, walls, view box, your dragon)

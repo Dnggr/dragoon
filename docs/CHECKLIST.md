@@ -147,6 +147,13 @@ Done when: the public URL runs Phase 1.
 - [x] Measure snapshot size and decide: plain JSON stays (`node tools/measure-snap.mjs`, numbers in ARCHITECTURE.md)
 - [ ] Deploy the server (Render, region Singapore, `render.yaml` is ready), URL in `public/config.js`. NEEDS YOU: the steps are in README "Deploy"
 Done when: two browsers on different devices play in the same room. (Proven with two headless browsers on one machine; the different-devices part waits for the deploy.)
+### Phase 3b: Phones (Session 20)
+- [x] Touch controls (`public/touch.js`): left thumb steers, right thumb aims + fires (floating sticks), round missile and skill buttons that show their cooldown, two thumbs at once
+- [x] Phone layout: compact HUD and weapon bar, minimap bottom-center, safe-area insets, portrait stacks the panels and asks to turn the phone, no zoom / scroll / long-press / pull-to-refresh
+- [x] Fullscreen + landscape lock on Android (tap Practice / Create / Join), `manifest.webmanifest` + iOS meta tags for Add to Home Screen, canvas pixel ratio capped at 2, glow off by default, Share link button uses the phone's share sheet
+Done when: a phone plays Practice and a room with thumbs only. (Proven in Chromium mobile emulation with real touch events; NOT yet on a real phone, see AI_ACTIVITY Session 20.)
+Parked: haptics, left-handed layout, a settings switch for stick size / aim sensitivity, auto-fire option, pinch to zoom.
+
 Parked (Phase 3 leftovers, none needed for "done when"): reconnect after a drop, bots in rooms, client-side prediction (your own dragon is drawn 100 ms late), a win condition and a way back to the lobby after a match (Phase 8), sending only what is near each player, a binary or compressed format (see measured sizes), a rooms list.
 
 ### Phase 4: Map and walls (mostly done early in the Map pass)

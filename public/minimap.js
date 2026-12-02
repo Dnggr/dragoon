@@ -1,6 +1,7 @@
 // Corner minimap: floor zone colors, walls, border, the visible area, and your own dragon.
 // Enemies are not shown on purpose (walls are for hiding behind, see the sketch). Never changes the state.
 import { ZONES } from './shared/map.js';
+import { TOUCH } from './touch.js';
 
 const PX = 2;                         // pixels per world unit in the pre-rendered layer
 const MARGIN = 12;
@@ -31,8 +32,8 @@ function buildLayer(state) {
 // me = the player's dragon (or undefined), head = its interpolated head position, view = visible world rectangle.
 export function drawMinimap(ctx, W, H, state, me, head, view) {
   if (layerKey !== `${state.w}x${state.h}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}`; }
-  const mw = Math.min(240, Math.max(140, W * 0.18)), mh = mw * state.h / state.w;
-  const x = W - mw - MARGIN, y = H - mh - MARGIN;
+  const mw = TOUCH ? Math.min(130, Math.max(84, W * 0.13)) : Math.min(240, Math.max(140, W * 0.18)), mh = mw * state.h / state.w;
+  const x = TOUCH ? (W - mw) / 2 : W - mw - MARGIN, y = H - mh - (TOUCH && H > W ? 150 : MARGIN);   // on a phone both thumbs own the bottom corners: bottom center (held above the sticks when the screen is tall)
   const mx = (wx) => x + (wx / state.w) * mw, my = (wy) => y + (wy / state.h) * mh;
 
   ctx.globalAlpha = 0.9;

@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07080c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
   <title>Dragoon</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -19,12 +24,12 @@
     <label class="check"><input id="set-battle" type="checkbox"> Shrinking zone + control point</label>
     <button id="btn-create" disabled>Create Room</button>
     <div class="row">
-      <input id="join-code" maxlength="6" placeholder="ROOM CODE" autocomplete="off" disabled>
+      <input id="join-code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" disabled>
       <button id="btn-join" disabled>Join</button>
     </div>
     <p class="hint" id="net-msg" role="status"></p>
     <button id="btn-settings">Settings</button>
-    <p class="hint">WASD to steer, mouse to aim and fire, E for your skill (pick it in Settings). Practice uses the bots you set above (any mix of levels). Create Room gives you a code and an invite link, up to 4 players per room (no bots in rooms yet).</p>
+    <p class="hint"><span class="keys-only">WASD to steer, mouse to aim and fire, E for your skill (pick it in Settings). </span><span class="touch-only">Left thumb steers, right thumb aims and fires, the two round buttons cast the missile and your skill (pick it in Settings). Works best sideways. </span>Practice uses the bots you set above (any mix of levels). Create Room gives you a code and an invite link, up to 4 players per room (no bots in rooms yet).</p>
     <p class="hint">Floor emblem: game-icons.net by Lorc (CC BY 3.0). Hull, bullets and effects: Kenney (CC0). Icons and cannon: made for Dragoon (CC0)</p>
   </section>
 

@@ -9,6 +9,7 @@ import { draw, resize, toWorld, drawLookPreview, onSpriteLoad } from './render.j
 import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
+import { TOUCH, attachTouch } from './touch.js';
 
 let ME = 'me';                  // your dragon's id: 'me' in Practice, the id the server gave you in a room
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
@@ -150,7 +151,14 @@ function leave() {
 
 // The cursor as the sim wants it: the world point (every barrel shoots at it from its own block) and the angle from your head to it.
 // Nothing (keep the last aim) until the mouse has moved; no angle while the cursor sits on the head, where it is meaningless.
+const TOUCH_REACH = 10;           // world units ahead of the head that the aim stick points at (the barrels converge there)
 function aimInput(me) {
+  if (TOUCH) {                                         // phone: no cursor, the aim stick gives a direction
+    const t = input.touchAim(), head = me.body[0];
+    if (!t) return { aim: me.angle };                  // thumb off: the barrels point where you fly
+    const a = t.x === undefined ? me.angle : Math.atan2(t.y, t.x);
+    return { aimX: head.x + Math.cos(a) * TOUCH_REACH, aimY: head.y + Math.sin(a) * TOUCH_REACH, aim: a };
+  }
   const m = input.mouse();
   if (!m) return {};
   const w = toWorld(m.x, m.y), head = me.body[0];
@@ -284,7 +292,7 @@ function frame(now) {
   const storm = me.alive && state.zone?.dps && !inZone(state, me.body[0].x, me.body[0].y);
   const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean).join(' ') : '';
   $('hud').textContent = me.alive
-    ? `HP ${Math.ceil(me.body[0].hp)}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}${flags ? `   ${flags}` : ''}\nModule cap at level ${me.level}: gun ${capOf('gun', me.level)}  rapid ${capOf('rapid', me.level)}  pod ${capOf('missile', me.level)}  shield ${capOf('shield', me.level)}`
+    ? `HP ${Math.ceil(me.body[0].hp)}/${me.body[0].max}   Level ${me.level}   Shards ${me.frags}\nDamage x${damageMult(me).toFixed(2)}   Size x${scaleOf(me).toFixed(2)}   Length ${me.body.length}${flags ? `   ${flags}` : ''}${TOUCH ? '' : `\nModule cap at level ${me.level}: gun ${capOf('gun', me.level)}  rapid ${capOf('rapid', me.level)}  pod ${capOf('missile', me.level)}  shield ${capOf('shield', me.level)}`}`
     : 'Dead';
   weaponBar(me);
   zoneBar(me);
@@ -384,12 +392,24 @@ $('btn-create').addEventListener('click', () => openRoom({ t: 'create', ...profi
 $('btn-join').addEventListener('click', () => openRoom({ t: 'join', room: code(), ...profile() }));
 $('btn-start').addEventListener('click', () => conn?.send({ t: 'start', battle: $('lobby-battle').checked }));
 $('btn-lobby-leave').addEventListener('click', () => closeRoom());
+const btnCopyLabel = TOUCH && navigator.share ? 'Share link' : 'Copy link';
+$('btn-copy').textContent = btnCopyLabel;
 $('btn-copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('lobby-link').value); $('btn-copy').textContent = 'Copied'; } catch { $('lobby-link').select(); }   // no clipboard on plain http: the link is selected, copy it by hand
-  setTimeout(() => { $('btn-copy').textContent = 'Copy link'; }, 1500);
+  try {
+    if (TOUCH && navigator.share) await navigator.share({ title: 'Dragoon', text: 'Join my Dragoon room', url: $('lobby-link').value });   // the phone's own share sheet (WhatsApp, Messenger...)
+    else { await navigator.clipboard.writeText($('lobby-link').value); $('btn-copy').textContent = 'Copied'; }
+  } catch { $('lobby-link').select(); }   // no clipboard on plain http: the link is selected, copy it by hand
+  setTimeout(() => { $('btn-copy').textContent = btnCopyLabel; }, 1500);
 });
 if (WS_URL) fetch(WS_URL.replace(/^ws/, 'http') + '/health', { mode: 'no-cors' }).catch(() => {});   // wakes a sleeping free host while you set up
 
+// Phones: fullscreen + landscape when a game starts (needs a tap, so it hangs on the buttons; iPhone Safari has no fullscreen, add the page to the Home Screen instead)
+function goFullscreen() {
+  if (!TOUCH || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+attachTouch($('game'), input);
+for (const id of ['btn-practice', 'btn-create', 'btn-join']) $(id).addEventListener('click', goFullscreen);
 $('btn-practice').addEventListener('click', startPractice);
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);
