@@ -26,7 +26,9 @@ canvas { display: block; width: 100%; height: 100%; cursor: url(assets/sprites/c
 #hud { pointer-events: none; position: absolute; top: 12px; left: 12px; padding: 8px 12px 16px; background: rgba(0,0,0,0.5); border-radius: 8px; font-variant-numeric: tabular-nums; white-space: pre; }
 #hud::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hpc, #5be08a) var(--hp, 100%), rgba(255,255,255,0.14) var(--hp, 100%)); }
 #btn-leave { position: absolute; top: 12px; right: 12px; min-width: 0; padding: 8px 14px; }
-#controls { pointer-events: none; position: absolute; bottom: 12px; left: 12px; max-width: calc(100vw - 300px); margin: 0; color: var(--muted); font-size: 14px; }
+#controls { position: absolute; bottom: 12px; left: 12px; max-width: min(560px, calc(100vw - 280px)); color: var(--muted); font-size: 13px; background: rgba(0,0,0,0.55); border-radius: 8px; }
+#controls summary { cursor: pointer; padding: 6px 12px; user-select: none; }
+#controls p { margin: 0; padding: 0 12px 10px; max-height: 50vh; overflow-y: auto; line-height: 1.4; }
 #dead { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 28px; background: rgba(10,12,18,0.92); border: 1px solid #2b3345; border-radius: 12px; }
 #dead p { margin: 0 0 6px; color: var(--muted); }
 #weapons { pointer-events: none; position: absolute; top: 128px; left: 12px; display: flex; flex-direction: column; gap: 6px; }

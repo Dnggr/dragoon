@@ -8,6 +8,7 @@ import { TOUCH } from './touch.js';
 const VIEW_W = 32;
 const ZOOM_PER_SIZE = 0.8;
 const MAX_VIEW = 96;
+const VIEW_ASPECT = 0.75;
 const LETTER = { gun: 'G', rapid: 'R', shield: 'S', missile: 'M' };
 const PAN = 0.4;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
@@ -304,13 +305,13 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
     lastBulk = bulkOf(me);
   }
   zoomW += (Math.min(MAX_VIEW, VIEW_W * (1 + ZOOM_PER_SIZE * (lastBulk - 1))) - zoomW) * 0.1;
-  const size = W / zoomW;
-  const viewH = H / size;
+  const size = Math.sqrt(W * H) / (zoomW * VIEW_ASPECT);
+  const viewW = W / size, viewH = H / size;
   if (me?.alive && mouse) {
     pan.x += (((mouse.x - W / 2) / size) * PAN - pan.x) * 0.15;
     pan.y += (((mouse.y - H / 2) / size) * PAN - pan.y) * 0.15;
   }
-  const camX = clamp(cam.x + pan.x - zoomW / 2, 0, Math.max(0, state.w - zoomW));
+  const camX = clamp(cam.x + pan.x - viewW / 2, 0, Math.max(0, state.w - viewW));
   const camY = clamp(cam.y + pan.y - viewH / 2, 0, Math.max(0, state.h - viewH));
   lastView.camX = camX;
   lastView.camY = camY;
@@ -323,11 +324,11 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   ctx.fillRect(0, 0, W, H);
 
   if (floorKey !== `${state.w}x${state.h}`) { floor = buildFloor(state.w, state.h); floorKey = `${state.w}x${state.h}`; }
-  const vw = Math.min(zoomW, state.w - camX), vh = Math.min(viewH, state.h - camY);
+  const vw = Math.min(viewW, state.w - camX), vh = Math.min(viewH, state.h - camY);
   ctx.drawImage(floor, camX * FLOOR_PX, camY * FLOOR_PX, vw * FLOOR_PX, vh * FLOOR_PX, sx(camX), sy(camY), vw * size, vh * size);
 
   ctx.fillStyle = 'rgba(255,255,255,0.02)';
-  for (let gx = Math.floor(camX / 8) * 8; gx < camX + zoomW; gx += 8) {
+  for (let gx = Math.floor(camX / 8) * 8; gx < camX + viewW; gx += 8) {
     for (let gy = Math.floor(camY / 8) * 8; gy < camY + viewH; gy += 8) {
       if (gx >= 0 && gy >= 0 && gx < state.w && gy < state.h && ((gx + gy) / 8) % 2 === 0) ctx.fillRect(sx(gx), sy(gy), 8 * size, 8 * size);
     }
@@ -335,7 +336,7 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   ctx.strokeStyle = 'rgba(255,255,255,0.045)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let x = Math.max(0, Math.ceil(camX / 4) * 4); x <= Math.min(state.w, camX + zoomW); x += 4) {
+  for (let x = Math.max(0, Math.ceil(camX / 4) * 4); x <= Math.min(state.w, camX + viewW); x += 4) {
     ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), sy(state.h));
   }
   for (let y = Math.max(0, Math.ceil(camY / 4) * 4); y <= Math.min(state.h, camY + viewH); y += 4) {
@@ -562,5 +563,5 @@ export function draw(ctx, canvas, state, meId, alpha, glow, mouse) {
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
 
-  drawMinimap(ctx, W, H, state, me, cam, { x: camX, y: camY, w: zoomW, h: viewH });
+  drawMinimap(ctx, W, H, state, me, cam, { x: camX, y: camY, w: viewW, h: viewH });
 }

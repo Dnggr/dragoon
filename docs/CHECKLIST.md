@@ -7,7 +7,7 @@ Legend: `[x]` done, `[ ]` todo. Do not start a phase without the user saying "go
 ### Session 23: 8-10 min rounds, skills from the control point, x4 map, round minimap (awaiting playtest)
 - [x] Rounds last 8:20 of play (6 zone phases, 45 s hold), was about 5 min (`ZONE_PHASES`, `ZONE_HOLD` in `sim.js`)
 - [x] Skills are situational: spawn with none, a point capture gives a random one (never the same twice in a row), lost on death / new round. Settings skill picker removed
-- [x] Map x4 area: 400 x 300 (layout scaled x2 per side, `S` in `map.js`)
+- [x] Map x4 area: 400 x 300 (layout scaled x2 per side, `S` in `map.js`; Session 24: wall thickness no longer doubled)
 - [x] Minimap is a circle: radar centred on your dragon, arrows on the rim for an off-radar point / next circle
 - [ ] User: playtest. Open: early minutes are quiet on the big map with 8 dragons; the first snapshot on join is about 100 KB (4x the pickups)
 

@@ -43,7 +43,7 @@ Camera follows your head and zooms out as the dragon grows (slither-style): view
 | Touch distance (any block to any block of another dragon) | 0.82 x sum of radii (`TOUCH`) = 0.74 for two heads at size 1 (a bit under touching, forgiving) |
 | Pickup collect range | 0.8 x dragon size |
 | Start length | 5 segments |
-| Map | 400 x 300 units (Session 23: x4 the area of the old 200 x 150, every wall, pool and the emblem scaled x2 per side by `S` in `public/shared/map.js`), rectangle (sketch), the border grinds like a wall |
+| Map | 400 x 300 units (Session 23: x4 the area of the old 200 x 150, wall positions and lengths, pools and the emblem scaled x2 per side by `S` in `public/shared/map.js`; Session 24: wall THICKNESS stays 3 to 4 units, mirrored after scaling), rectangle (sketch), the border grinds like a wall |
 | Walls | rectangles `{x, y, w, h}`. Collision box = the top face plus the front lip (`WALL_LIP` 0.7, below the face). The HEAD is pushed out (circle radius 0.6 x size), slides along the wall, moves at 60% speed (`GRIND_SLOW`) and loses 15 HP/s (`GRIND_DPS`, shield first) while pressed in, so a 150 HP head lasts 10 s pinned head-on. The border works the same. Body blocks are pushed out (radius 0.45 x size, no damage); bullets and missiles die on them. PROPOSED numbers. 50 walls, 8.7% of the area, at least 5 units between walls so a size x2 dragon fits |
 | Spawn | random spot, at least 6 from other dragons, clear of walls, and 15 units of open ground straight ahead (about 2.5 s) |
 

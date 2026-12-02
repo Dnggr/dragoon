@@ -2,34 +2,39 @@ const S = 2;
 const W = 200;
 const H = 150;
 
-const mirror = (x, y, w, h) => [
-  [x, y, w, h], [W - x - w, y, w, h], [x, H - y - h, w, h], [W - x - w, H - y - h, w, h],
-];
 const touches = (a, b, gap) =>
   a[0] - gap < b[0] + b[2] && a[0] + a[2] + gap > b[0] && a[1] - gap < b[1] + b[3] && a[1] + a[3] + gap > b[1];
 
 const big = [
-  ...mirror(76, 55, 19, 4),
-  ...mirror(76, 59, 4, 11),
-  ...mirror(85, 64, 3, 3),
-  ...mirror(22, 22, 24, 4),
-  ...mirror(22, 26, 4, 20),
-  ...mirror(58, 34, 30, 4),
-  ...mirror(40, 56, 4, 38),
-  ...mirror(90, 16, 20, 4),
-  ...mirror(16, 65, 4, 20),
+  [76, 55, 19, 4],
+  [76, 59, 4, 11],
+  [85, 64, 3, 3],
+  [22, 22, 24, 4],
+  [22, 26, 4, 20],
+  [58, 34, 30, 4],
+  [40, 56, 4, 38],
+  [90, 16, 20, 4],
+  [16, 65, 4, 20],
 ];
 
 const pillars = [];
 for (const gx of [20, 40, 60, 80]) {
   for (const gy of [15, 35, 55]) {
     const p = [gx, gy, 3, 3];
-    if (!big.some((b) => touches(p, b, 6))) pillars.push(...mirror(...p));
+    if (!big.some((b) => touches(p, b, 6))) pillars.push(p);
   }
 }
 
+const LIP = 4 * (S - 1);
+const grow = ([x, y, w, h]) =>
+  w > h ? [x * S, y * S, w * S, h] : w < h ? [x * S, y * S - LIP, w, h * S + LIP] : [x * S, y * S, w, h];
+const mirror = ([x, y, w, h]) => {
+  const mw = W * S - x - w, mh = H * S - y - h;
+  return [[x, y, w, h], [mw, y, w, h], [x, mh, w, h], [mw, mh, w, h]];
+};
+
 const unique = (list) => [...new Map(list.map((r) => [r.join(), r])).values()];
-const walls = unique([...big, ...pillars]).map(([x, y, w, h]) => ({ x: x * S, y: y * S, w: w * S, h: h * S }));
+const walls = unique([...big, ...pillars].map(grow).flatMap(mirror)).map(([x, y, w, h]) => ({ x, y, w, h }));
 
 export const MAP = { w: W * S, h: H * S, walls };
 
