@@ -459,3 +459,10 @@ Found: the floor looked plain in headless Chromium because adaptive quality fall
 ponytail: lock-in reward is only bonus XP; locked fighters naturally get first pick of the loot because it drops inside the lair.
 Testing done: all three suites pass; boss simulation on all 5 maps (14 of 20 killed); a screenshot of each new map checked by eye.
 NOT tested: a human in the lock-in fight, the maps on a real phone (pattern fill cost), online (needs the Render deploy).
+
+## 2026-12-03: Session 36 (lag from the new maps)
+User reported: laggy again on PC and phone after the maps update.
+Measured (headless Chromium, 1280x720, CPU slowed 4x, Practice with bots): Classic 60 fps; Volcano/Jungle 6 to 11 fps. Turning parts off one at a time: the full-screen floor pattern fill (`createPattern` + scale transform), the full-screen translucent dim rectangle, and the per-wall pattern fill were each enough to sink the frame; decals and pillar sprites cost nothing.
+Changed: `public/render.js` bakes each texture once per map into a small canvas (`bakedTile`: floor darkened by the theme's `dim`, wall texture blended over the wall color) and draws it with plain `drawImage` tiles (`tileRect`). No canvas patterns and no full-screen translucent fills remain.
+Testing done: every map at quality 1 and 2, three runs each: 60 fps (was 6 to 30, very uneven); a volcano screenshot checked by eye (same look, seams invisible); all test suites pass.
+NOT tested: a real phone.

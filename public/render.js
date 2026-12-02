@@ -86,15 +86,33 @@ const WALL_TILE = 8;
 const PILLAR_K = 1.75;
 const themeOf = (state) => THEMES[state.map] ?? THEMES.classic;
 const mapArt = (t, name) => (THEMES[t] && t !== 'classic' ? img(`../maps/${t}_${name}.${name === 'floor' || name === 'wall' ? 'jpg' : 'png'}`) : null);
-const patterns = new Map();
-function pattern(ctx, t, name) {
+const tiles = new Map();
+function bakedTile(t, name, under, over) {
   const key = `${t}_${name}`;
-  if (!patterns.has(key)) {
+  if (!tiles.has(key)) {
     const i = mapArt(t, name);
     if (!i) return null;
-    patterns.set(key, ctx.createPattern(i, 'repeat'));
+    const c = document.createElement('canvas');
+    c.width = i.width;
+    c.height = i.height;
+    const g = c.getContext('2d');
+    g.fillStyle = under;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalAlpha = over;
+    g.drawImage(i, 0, 0);
+    tiles.set(key, c);
   }
-  return patterns.get(key);
+  return tiles.get(key);
+}
+
+function tileRect(ctx, tile, unit, x, y, w, h, size) {
+  const k = tile.width / unit;
+  for (let u = 0; u < w; u += unit) {
+    for (let v = 0; v < h; v += unit) {
+      const cw = Math.min(unit, w - u), ch = Math.min(unit, h - v);
+      ctx.drawImage(tile, 0, 0, cw * k, ch * k, Math.floor(x + u * size), Math.floor(y + v * size), Math.ceil(cw * size) + 1, Math.ceil(ch * size) + 1);
+    }
+  }
 }
 
 const FLOOR_PX = 4;
@@ -281,14 +299,10 @@ function wallBlock(ctx, wall, x, y, w, h, size, lip, th, tex) {
   ctx.fillRect(x, y + h, w, lip);
   ctx.fillStyle = th.lipHi;
   ctx.fillRect(x, y + h, w, lip * 0.35);
-  ctx.fillStyle = th.top;
-  ctx.fillRect(x, y, w, h);
-  if (tex) {
-    tex.setTransform(new DOMMatrix([size * WALL_TILE / 256, 0, 0, size * WALL_TILE / 256, x - wall.x * size, y - wall.y * size]));
-    ctx.fillStyle = tex;
-    ctx.globalAlpha = 0.55;
+  if (tex) tileRect(ctx, tex, WALL_TILE, x, y, wall.w, wall.h, size);
+  else {
+    ctx.fillStyle = th.top;
     ctx.fillRect(x, y, w, h);
-    ctx.globalAlpha = 1;
   }
   ctx.strokeStyle = 'rgba(0,0,0,0.22)';
   ctx.lineWidth = 1;
@@ -509,15 +523,14 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   if (floorKey !== `${state.w}x${state.h}${tname}`) { floor = buildFloor(state.w, state.h, th); floorKey = `${state.w}x${state.h}${tname}`; }
   const vw = Math.min(viewW, state.w - camX), vh = Math.min(viewH, state.h - camY);
   if (th.pools) {
-    const ft = quality > 0 && pattern(ctx, tname, 'floor');
-    ctx.fillStyle = th.base;
+    const ft = quality > 0 && bakedTile(tname, 'floor', '#000', 1 - th.dim);
     if (ft) {
-      ft.setTransform(new DOMMatrix([size * FLOOR_TILE / 512, 0, 0, size * FLOOR_TILE / 512, sx(0), sy(0)]));
-      ctx.fillStyle = ft;
+      const tx = Math.floor(camX / FLOOR_TILE) * FLOOR_TILE, ty = Math.floor(camY / FLOOR_TILE) * FLOOR_TILE;
+      tileRect(ctx, ft, FLOOR_TILE, sx(tx), sy(ty), Math.min(state.w, camX + vw) - tx, Math.min(state.h, camY + vh) - ty, size);
+    } else {
+      ctx.fillStyle = th.base;
+      ctx.fillRect(sx(camX), sy(camY), vw * size, vh * size);
     }
-    ctx.fillRect(sx(camX), sy(camY), vw * size, vh * size);
-    ctx.fillStyle = `rgba(0,0,0,${th.dim})`;
-    ctx.fillRect(sx(camX), sy(camY), vw * size, vh * size);
   }
   ctx.drawImage(floor, camX * FLOOR_PX, camY * FLOOR_PX, vw * FLOOR_PX, vh * FLOOR_PX, sx(camX), sy(camY), vw * size, vh * size);
 
@@ -572,7 +585,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   const lip = WALL_LIP * size;
   const seen = state.walls.filter((w) => onScreen(w.x, w.y, w.w + 2, w.h + 3));
   for (const w of seen) if (!th.pools || w.w !== w.h) wallShadow(ctx, sx(w.x), sy(w.y), w.w * size, w.h * size, lip);
-  const wt = quality > 0 && pattern(ctx, tname, 'wall'), pil = th.pools && mapArt(tname, 'pillar');
+  const wt = quality > 0 && bakedTile(tname, 'wall', th.top, 0.55), pil = th.pools && mapArt(tname, 'pillar');
   for (const w of seen) {
     if (pil && w.w === w.h) sprite(ctx, pil, sx(w.x + w.w / 2), sy(w.y + w.h / 2), w.w * PILLAR_K * size, w.w * PILLAR_K * size, 0);
     else wallBlock(ctx, w, sx(w.x), sy(w.y), w.w * size, w.h * size, size, lip, th, wt);
