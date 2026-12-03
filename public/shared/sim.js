@@ -70,7 +70,20 @@ export const ZONE_HOLD = secs(60);
 export const CROWN_TICKS = secs(20);
 const CROWN_WARN = [secs(10), secs(15)];
 export const BOSS_ID = 'boss';
-export const BOSS_WHO = { name: 'THE WYRM', color: '#8b3dff', look: { skin: 'basilisk', gun: 'heavy3d', bullet: 'plasma', missile: 'hornet3d' } };
+const WYRM_LOOK = { skin: 'basilisk', gun: 'heavy3d', bullet: 'plasma', missile: 'hornet3d' };
+export const WYRMS = [
+  { name: 'THE VOID WYRM', color: '#8b3dff', rgb: '160,80,255', hint: 'plasma novas and homing missiles' },
+  { name: 'THE FROST WYRM', color: '#3fb8ff', rgb: '80,190,255', hint: 'its shots freeze you: you slow down' },
+  { name: 'THE FIRE WYRM', color: '#ff5a1f', rgb: '255,110,30', hint: 'its trail burns: do not cross it' },
+].map((w) => ({ ...w, look: WYRM_LOOK }));
+export const wyrmOf = (v) => WYRMS[v] ?? WYRMS[0];
+export const todayWyrm = (now = Date.now()) => Math.floor(now / 86400000) % WYRMS.length;
+export const BOSS_WHO = WYRMS[0];
+export const CHILL_TICKS = secs(2.5);
+const CHILL_SLOW = 0.6;
+const FIRE_EVERY = 4;
+const FIRE_LIFE = secs(6);
+const FIRE_R = 2.2;
 export const BOSS_LAIR = 40;
 export const BOSS_WARN = secs(10);
 export const BOSS_PHASE = 1;
@@ -285,8 +298,9 @@ function planBoss(s) {
   for (let i = 0; i < 80; i++) {
     const [x, y] = inDisc(z.nx, z.ny, z.nr * 0.3);
     if (x < BOSS_LAIR || y < BOSS_LAIR || x > s.w - BOSS_LAIR || y > s.h - BOSS_LAIR || hitsWall(s, x, y, 5)) continue;
-    s.boss = { x, y, r: BOSS_LAIR, t: BOSS_WARN, live: false, hp: BOSS_HEAD, max: BOSS_HEAD, dmg: {}, in: [], nova: BOSS_NOVA, volley: BOSS_VOLLEY };
-    s.events.push({ t: 'bosswarn', x, y });
+    const v = s.wyrm ?? todayWyrm();
+    s.boss = { x, y, r: BOSS_LAIR, t: BOSS_WARN, live: false, hp: BOSS_HEAD, max: BOSS_HEAD, dmg: {}, in: [], nova: BOSS_NOVA, volley: BOSS_VOLLEY, v, fires: [] };
+    s.events.push({ t: 'bosswarn', x, y, v });
     if (s.point && !s.point.crown && !s.point.wait && nearLair(s, s.point.x, s.point.y, POINT_R)) placePoint(s);
     return;
   }
@@ -298,11 +312,11 @@ function spawnBoss(s) {
     const x = b.x - Math.cos(angle) * SPACING * k * i * 0.5, y = b.y - Math.sin(angle) * SPACING * k * i * 0.5, hp = i ? BOSS_BLOCK : BOSS_HEAD;
     return { x, y, px: x, py: y, hp, max: hp, type };
   });
-  const d = newDragon(BOSS_ID, BOSS_WHO.name, BOSS_WHO.color, BOSS_WHO.look, angle, body);
+  const w = wyrmOf(b.v), d = newDragon(BOSS_ID, w.name, w.color, w.look, angle, body);
   Object.assign(d, { boss: true, size: BOSS_SIZE, speed: BOSS_SPEED, level: BOSS_LEVEL, frags: MAX_FRAGS });
   s.dragons[BOSS_ID] = d;
   b.live = true;
-  s.events.push({ t: 'boss', x: b.x, y: b.y });
+  s.events.push({ t: 'boss', x: b.x, y: b.y, v: b.v });
 }
 
 function tickBoss(s) {
@@ -312,6 +326,16 @@ function tickBoss(s) {
   const d = s.dragons[BOSS_ID];
   if (!d?.alive) return;
   const h = d.body[0];
+  b.fires = b.fires.filter((f) => --f.t > 0);
+  if (b.v === 2) {
+    const tail = d.body[d.body.length - 1];
+    if (s.tick % FIRE_EVERY === 0) b.fires.push({ x: tail.x, y: tail.y, t: FIRE_LIFE });
+    for (const o of Object.values(s.dragons)) {
+      if (!o.alive || o.boss || !b.fires.some((f) => dist(o.body[0].x, o.body[0].y, f.x, f.y) < FIRE_R)) continue;
+      o.burn = BURN_TICKS;
+      o.burnBy = BOSS_ID;
+    }
+  }
   b.hp = Math.max(0, h.hp);
   b.in = b.in.filter((id) => s.dragons[id]?.alive);
   for (const o of Object.values(s.dragons)) {
@@ -353,12 +377,12 @@ function tickBoss(s) {
 }
 
 function bossDown(s, d) {
-  const b = s.boss, h = d.body[0], by = d.by && d.byAge <= KILL_CREDIT ? s.dragons[d.by] : null;
+  const b = s.boss, h = d.body[0], by = d.by && d.byAge <= KILL_CREDIT ? s.dragons[d.by] : null, w = wyrmOf(b?.v);
   const ids = Object.entries(b?.dmg ?? {}).filter(([id, v]) => v >= 20 && s.dragons[id]).sort((p, q) => q[1] - p[1]).map(([id]) => id);
-  s.events.push({ t: 'bossdown', x: h.x, y: h.y, kid: by?.id, k: by?.name, kc: by?.color, ids, in: b?.in ?? [] });
+  s.events.push({ t: 'bossdown', x: h.x, y: h.y, kid: by?.id, k: by?.name, kc: by?.color, ids, in: b?.in ?? [], v: b?.v ?? 0 });
   s.events.push({ t: 'death', x: h.x, y: h.y, c: d.color, k: BOSS_SIZE });
   drop(s, d, d.body, BOSS_SHARDS);
-  for (let i = 0; i < BOSS_ORBS; i++) { const [x, y] = inDisc(h.x, h.y, 3); s.pickups.push({ x, y, type: pick(TYPES), color: '#c58cff' }); }
+  for (let i = 0; i < BOSS_ORBS; i++) { const [x, y] = inDisc(h.x, h.y, 3); s.pickups.push({ x, y, type: pick(TYPES), color: w.color }); }
   for (let i = 0; i < BOSS_CRATES; i++) { const [x, y] = inDisc(h.x, h.y, 2.5); s.pickups.push({ x, y, type: 'crate', color: '#ffd24a' }); }
   delete s.dragons[BOSS_ID];
   s.boss = null;
@@ -517,6 +541,7 @@ export function hitDragon(s, b) {
 function strike(s, b, { o, seg, t }) {
   const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = seg === o.body[0] && o.shield > 0 && !o.emp;
   hurt(o, seg, b.dmg, b.owner, b.kind);
+  if (b.owner === BOSS_ID && s.boss?.v === 1 && !o.boss) { o.chill = CHILL_TICKS; s.events.push({ t: 'chill', x, y, id: o.id }); }
   const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded, dmg: b.dmg, id: o.id, by: b.owner };
   s.events.push(e);
 }
@@ -810,6 +835,7 @@ function grantSkill(d) {
 
 function status(d) {
   d.byAge++;
+  if (d.chill > 0) d.chill--;
   if (d.burn > 0) { d.burn--; hurt(d, d.body[0], BURN_DPS * DT, d.burnBy, 'burn'); }
   if (d.emp > 0) d.emp--;
 }
@@ -902,7 +928,7 @@ function moveDragon(s, d) {
   for (const seg of d.body) { seg.px = seg.x; seg.py = seg.y; }
   const max = turnRate(d) * DT;
   d.angle += Math.max(-max, Math.min(max, angleDiff(d.angle, d.target)));
-  const head = d.body[0], v = SPEED * DT * (d.speed ?? 1) * (d.boost > 0 ? BOOST_MULT : d.grind && !d.boss ? GRIND_SLOW : 1);
+  const head = d.body[0], v = SPEED * DT * (d.speed ?? 1) * (d.boost > 0 ? BOOST_MULT : d.grind && !d.boss ? GRIND_SLOW : 1) * (d.chill > 0 ? CHILL_SLOW : 1);
   const fx = Math.cos(d.angle) * v, fy = Math.sin(d.angle) * v, slip = !d.boss && onIce(s, head.x, head.y);
   d.vx = slip ? (d.vx ?? fx) + (fx * ICE_BOOST - (d.vx ?? fx)) * ICE_GRIP : fx;
   d.vy = slip ? (d.vy ?? fy) + (fy * ICE_BOOST - (d.vy ?? fy)) * ICE_GRIP : fy;

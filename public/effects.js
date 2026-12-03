@@ -147,6 +147,10 @@ const HANDLERS = {
     spray(30, e.x, e.y, 0, Math.PI, 3, 12, 1.2, '#b9a27a', 'chunk', 0.35);
     popup(e.x, e.y - 1.5, 'WALL DOWN', '#e8b04a', 0.8, 1.3, -1.2);
   },
+  chill(e) {
+    spray(10, e.x, e.y, 0, Math.PI, 1, 5, 0.6, '#bfeaff', 'spark', 0.08);
+    add({ kind: 'ring', x: e.x, y: e.y, life: 0.4, s0: 0.3, s1: 2, a: 0.8, color: '#9fe0ff', add: true });
+  },
   wall(e) {
     const back = e.a + Math.PI, c = e.edge ? '#ff6b5e' : '#ffd27a';
     add({ kind: 'img', img: 'burst', x: e.x, y: e.y, life: 0.14, s0: 0.3, s1: 1.0, a: 0.9, add: true, rot: rand(0, 6.3) });

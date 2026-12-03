@@ -1,4 +1,4 @@
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP, WYRMS, todayWyrm, CHILL_TICKS } from '../public/shared/sim.js';
 import { MAP, MAPS } from '../public/shared/map.js';
 import { encode, decode } from '../public/shared/snap.js';
 import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
@@ -1362,6 +1362,42 @@ function duel(l1, l2, n = 60) {
   startZone(sr);
   newRound(sr);
   ok(sr.broken.length === 0 && sr.walls === MAPS.find((m) => m.id === sr.map).walls, 'a new round restores the walls');
+}
+
+{
+  const wyrm = (v) => {
+    const s = createState(400, 400, []);
+    s.wyrm = v;
+    startZone(s);
+    while (s.zone.phase < BOSS_PHASE || s.zone.stage !== 'wait') { s.zone.t = 1; step(s, {}); }
+    s.zone.t = 1;
+    step(s, {});
+    for (let i = 0; i < BOSS_WARN; i++) step(s, {});
+    return s;
+  };
+  ok(new Set([0, 1, 2].map((d) => todayWyrm(d * 86400000))).size === WYRMS.length, 'each day brings the next Wyrm');
+  const f = wyrm(1);
+  ok(f.dragons[BOSS_ID].name === 'THE FROST WYRM' && f.boss.v === 1, 'the chosen Wyrm spawns with its own name');
+  const a = addDragon(f, 'a', 'A', '#f00'), h = f.dragons[BOSS_ID].body[0];
+  a.body.forEach((seg, i) => { seg.x = seg.px = h.x + 3 + i * 0.8; seg.y = seg.py = h.y; });
+  f.bullets.push({ x: h.x + 2.6, y: h.y, px: h.x + 2.2, py: h.y, vx: 0.4, vy: 0, r: 0.15, owner: BOSS_ID, kind: 'basic', ttl: 5, life: 5, dmg: 1 });
+  step(f, {});
+  ok(a.chill > 0 && f.events.some((e) => e.t === 'chill'), 'a Frost Wyrm shot chills you');
+  const g = createState(400, 400, []), c = addDragon(g, 'c', 'C', '#0f0'), w = addDragon(g, 'w', 'W', '#00f');
+  for (const d of [c, w]) d.body.forEach((seg, i) => { seg.x = seg.px = 100 - i * 0.8; seg.y = seg.py = d === c ? 100 : 200; });
+  c.chill = CHILL_TICKS;
+  for (let i = 0; i < 20; i++) step(g, {});
+  ok(c.body[0].x - 100 < (w.body[0].x - 100) * 0.75, 'a chilled dragon moves slower');
+  const r = wyrm(2), b = addDragon(r, 'b', 'B', '#ff0');
+  for (let i = 0; i < 20; i++) step(r, {});
+  const fire = r.boss.fires[0];
+  ok(r.boss.fires.length > 2, 'the Fire Wyrm leaves a burning trail');
+  b.body.forEach((seg, i) => { seg.x = seg.px = fire.x - i * 0.8; seg.y = seg.py = fire.y; });
+  b.angle = b.target = Math.PI;
+  step(r, {});
+  ok(b.burn > 0 && b.burnBy === BOSS_ID, 'crossing the fire trail sets you on fire');
+  const snap = decode(encode(r, { adds: [], gone: [], events: [], score: null }));
+  ok(snap.boss.v === 2 && snap.boss.fires.length === r.boss.fires.length, 'snapshots carry the Wyrm kind and its fire trail');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

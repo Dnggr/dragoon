@@ -1,4 +1,4 @@
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS, ventPhase, hidden, inGrass, WALL_HP } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS, ventPhase, hidden, inGrass, WALL_HP, wyrmOf } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx, setFocus, shakeOffset, flashAt, setFxQuality } from './effects.js';
 import { ZONES, EMBLEM, mapOf } from './shared/map.js';
@@ -481,21 +481,29 @@ function drawZone(ctx, state, sx, sy, size, W, H, now) {
 
 function drawLair(ctx, b, sx, sy, size, now, meId) {
   if (!b) return;
-  const x = sx(b.x), y = sy(b.y), r = b.r * size, shut = b.live && b.in?.includes(meId);
+  const x = sx(b.x), y = sy(b.y), r = b.r * size, shut = b.live && b.in?.includes(meId), w = wyrmOf(b.v);
   ctx.save();
-  ctx.fillStyle = `rgba(139,61,255,${b.live ? 0.08 : 0.05 + 0.04 * Math.sin(now / 150)})`;
+  for (const f of b.fires ?? []) {
+    const fx = sx(f.x), fy = sy(f.y), fr = size * 2.2 * Math.min(1, f.t / 20), g = ctx.createRadialGradient(fx, fy, 0, fx, fy, fr);
+    g.addColorStop(0, `rgba(255,200,80,${0.75 * Math.min(1, f.t / 30)})`);
+    g.addColorStop(0.6, `rgba(255,80,10,${0.5 * Math.min(1, f.t / 30)})`);
+    g.addColorStop(1, 'rgba(255,40,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+  }
+  ctx.fillStyle = `rgba(${w.rgb},${b.live ? 0.08 : 0.05 + 0.04 * Math.sin(now / 150)})`;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = shut ? `rgba(255,70,90,${0.75 + 0.25 * Math.sin(now / 120)})` : 'rgba(176,120,255,0.85)';
+  ctx.strokeStyle = shut ? `rgba(255,70,90,${0.75 + 0.25 * Math.sin(now / 120)})` : `rgba(${w.rgb},0.85)`;
   ctx.lineWidth = shut ? 6 : 3;
   ctx.setLineDash(shut ? [] : [size * 0.6, size * 0.4]);
   ctx.lineDashOffset = now / 60;
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle = shut ? 'rgba(255,140,150,0.95)' : 'rgba(200,160,255,0.9)';
+  ctx.fillStyle = shut ? 'rgba(255,140,150,0.95)' : `rgba(${w.rgb},0.95)`;
   ctx.font = `bold ${Math.max(12, size * 0.5)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(shut ? 'LOCKED IN  ·  SLAY THE WYRM OR DIE' : b.live ? 'LAIR  ·  ENTER = LOCKED IN UNTIL THE WYRM FALLS  ·  NO FRIENDLY FIRE' : `THE WYRM LANDS IN ${Math.ceil((b.t * TICK_MS) / 1000)}`, x, y - r - size * 0.6);
+  ctx.fillText(shut ? 'LOCKED IN  ·  SLAY THE WYRM OR DIE' : b.live ? 'LAIR  ·  ENTER = LOCKED IN UNTIL THE WYRM FALLS  ·  NO FRIENDLY FIRE' : `${w.name} LANDS IN ${Math.ceil((b.t * TICK_MS) / 1000)}`, x, y - r - size * 0.6);
   ctx.restore();
 }
 
@@ -787,8 +795,9 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   if (wyrm) {
     const p = pos(wyrm.body[0]), x = sx(p.x), y = sy(p.y), r = size * (5 + 0.4 * Math.sin(now / 220));
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(160,80,255,0.45)');
-    g.addColorStop(1, 'rgba(160,80,255,0)');
+    const rgb = wyrmOf(state.boss?.v).rgb;
+    g.addColorStop(0, `rgba(${rgb},0.45)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -891,6 +900,12 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
       ctx.beginPath(); ctx.arc(hx, hy, size * 0.95 * k, 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
+    }
+
+    if (d.chill > 0) {
+      ctx.strokeStyle = `rgba(160,225,255,${0.5 + 0.3 * Math.sin(now / 90)})`;
+      ctx.lineWidth = size * 0.12;
+      ctx.beginPath(); ctx.arc(hx, hy, size * 0.85 * k, 0, Math.PI * 2); ctx.stroke();
     }
 
     if (d === me && me.alive) {

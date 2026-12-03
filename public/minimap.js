@@ -1,5 +1,5 @@
 import { ZONES } from './shared/map.js';
-import { hidden } from './shared/sim.js';
+import { hidden, wyrmOf } from './shared/sim.js';
 import { TOUCH } from './touch.js';
 
 const PX = 2;
@@ -215,8 +215,8 @@ function paint(ctx, W, H, state, me, head, view) {
   }
   const lair = state.boss;
   if (lair && !off(lair.x, lair.y, lair.r)) {
-    ctx.fillStyle = 'rgba(139,61,255,0.3)';
-    ctx.strokeStyle = '#b078ff';
+    ctx.fillStyle = `rgba(${wyrmOf(lair.v).rgb},0.3)`;
+    ctx.strokeStyle = wyrmOf(lair.v).color;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(mx(lair.x), my(lair.y), Math.max(4, lair.r * k), 0, Math.PI * 2);
@@ -225,7 +225,7 @@ function paint(ctx, W, H, state, me, head, view) {
   }
   const wyrm = state.dragons.boss;
   if (wyrm?.alive && wyrm.body.length && !off(wyrm.body[0].x, wyrm.body[0].y)) {
-    ctx.fillStyle = '#c58cff';
+    ctx.fillStyle = wyrmOf(lair?.v).color;
     ctx.beginPath();
     ctx.arc(mx(wyrm.body[0].x), my(wyrm.body[0].y), 5 + Math.sin(now / 150), 0, Math.PI * 2);
     ctx.fill();
@@ -251,7 +251,7 @@ function paint(ctx, W, H, state, me, head, view) {
   }
   overlay(ctx, cx, cy, R, now);
   if (bh && off(bh.x, bh.y)) rim(ctx, cx, cy, R, toward(bh.x, bh.y), '#ffd24a');
-  if (lair && off(lair.x, lair.y, lair.r)) rim(ctx, cx, cy, R, toward(lair.x, lair.y), '#b078ff');
+  if (lair && off(lair.x, lair.y, lair.r)) rim(ctx, cx, cy, R, toward(lair.x, lair.y), wyrmOf(lair.v).color);
   for (const q of drops) if (off(q.x, q.y)) rim(ctx, cx, cy, R, toward(q.x, q.y), '#ffe9a8');
   if (z && z.stage !== 'hold' && z.stage !== 'over' && off(z.nx, z.ny, z.nr)) rim(ctx, cx, cy, R, toward(z.nx, z.ny), '#fff');
   if (pt && pt.wait === 0 && off(pt.x, pt.y)) rim(ctx, cx, cy, R, toward(pt.x, pt.y), ptColor);

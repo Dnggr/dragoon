@@ -1,4 +1,5 @@
 import { sfx } from './sound.js';
+import { wyrmOf } from './shared/sim.js';
 
 const MULTI = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE'];
 const STREAK = { 3: 'KILLING SPREE', 5: 'UNSTOPPABLE', 7: 'GODLIKE', 10: 'LEGENDARY' };
@@ -48,12 +49,12 @@ export function hypeEvents(events, me, feed) {
       if (e.id === me) shout('YOU HAVE A BOUNTY', 'everyone can see you on the map', 'gold', 'bounty');
       else feed(`Bounty on ${e.k} (${e.n} kills): kill them for a big drop`, e.c);
     } else if (e.t === 'bosswarn') {
-      shout('A WORLD BOSS IS COMING', 'lands in 10 s: whoever is in its lair gets locked in', 'purple', 'drop');
+      shout(`${wyrmOf(e.v).name} IS COMING`, `today's boss: ${wyrmOf(e.v).hint}. Lands in 10 s`, 'purple', 'drop');
     } else if (e.t === 'boss') {
-      shout('THE WYRM HAS AWOKEN', 'enter the lair and you cannot leave: no friendly fire, super loot', 'purple', 'roar');
+      shout(`${wyrmOf(e.v).name} HAS AWOKEN`, 'enter the lair and you cannot leave: no friendly fire, super loot', 'purple', 'roar');
     } else if (e.t === 'bossdown') {
-      if (e.kid === me) shout('YOU SLEW THE WYRM', 'final blow! super loot dropped', 'gold', 'unlock');
-      else shout('THE WYRM IS SLAIN', e.k ? `${e.k} landed the final blow: grab the loot` : 'grab the loot', 'purple', 'unlock');
+      if (e.kid === me) shout(`YOU SLEW ${wyrmOf(e.v).name}`, 'final blow! super loot dropped', 'gold', 'unlock');
+      else shout(`${wyrmOf(e.v).name} IS SLAIN`, e.k ? `${e.k} landed the final blow: grab the loot` : 'grab the loot', 'purple', 'unlock');
     } else if (e.t === 'locked') {
       if (e.id === me) shout('LOCKED IN', 'no way out until the Wyrm falls or you do: bonus XP if you win', 'red', 'roar');
     } else if (e.t === 'bossleave') {
