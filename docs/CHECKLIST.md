@@ -220,6 +220,15 @@ Done when: at least 3 distinct builds are viable.
 - [ ] User playtest: kill cam length, emote button spot on phones, awards
 - [ ] Render deploy for online emotes, kill info, stats
 
+### Session 39: hazards, daily Wyrm, spectator, teams, prediction
+- [x] Map hazards: lava vents, glare ice, tall grass, breakable temple walls
+- [x] Daily Wyrm: Void / Frost / Fire
+- [x] Spectator view after the kill cam
+- [x] Team mode: Practice teams, private room Teams and Co-op vs bots
+- [x] Instant steering online (client prediction of your own dragon)
+- [ ] Render deploy so online play gets all of this
+- [ ] Playtest: hazard balance, Frost/Fire Wyrm difficulty, how prediction feels on real phone ping
+
 ### Session 38: graphics setting, movable controls
 - [x] Graphics: Auto / Low / Medium / High / Ultra (no fps cap, sharper)
 - [x] Touch controls: opacity, size, drag-to-move editor with reset

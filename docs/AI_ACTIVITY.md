@@ -485,3 +485,16 @@ Changed:
 - Fixed: on phones the emote column (Session 37) covered the skill button; the emote row now sits at the bottom centre.
 Testing done: emulated phone (844x390, 3x, touch): drag in the editor saves and applies in game, opacity/size apply, each graphics level gives the expected quality and pixel ratio (1, 1.5, 2, 3), no page errors; all suites pass.
 NOT tested: a real phone, 120 Hz in Ultra.
+
+## 2026-12-03: Session 39 (map hazards, daily Wyrm, spectator, teams, less online delay)
+User asked for the five ideas from the end of Session 38.
+Changed:
+- Map hazards (`map.js` spots, `sim.js tickVents/onIce/hidden/chip`, render `drawHazards`, cracks in `wallBlock`, effects `erupt`/`wallbreak`). Bots steer away from warning/erupting vents and do not see dragons hidden in grass.
+- Daily Wyrm: `WYRMS` Void/Frost/Fire, name, colour, lair, minimap, boss bar and callouts follow the kind. Frost chills (`d.chill`, frost ring), Fire leaves a burning trail drawn in `drawLair`.
+- Spectator: `main.js spectate/nextSpec`, Watching + Next in the death panel. Practice now keeps running while you are dead (it used to pause after the kill cam), so the spectator has something to watch; the player input is skipped while dead (crash found by the browser test).
+- Teams: `setTeams`, `smallerTeam`, team capture rule, team win (`team`, `wins`, `tk` on the round event), standing shows RED x / BLUE y, team rings and name colours, server modes `teams` / `coop` (late co-op joiners go to Red).
+- Prediction: `predict.js`, `predictMove` export, server `pong`, setting "Instant steering online". Bug found in the browser test and fixed: snapshots carry no steering target, so before the first input the prediction turned to NaN; the copy now keeps its heading.
+Testing done: new tests for every hazard, Wyrm kinds, chill, fire trail, snapshots, teams (split, truce, respawn, co-op, capture), a co-op server room, prediction; bot matches on all maps in both modes with a NaN check (clean); 10-round boss runs per Wyrm (kill rate similar); lag simulation (150 ms: gap to the true position 0.66 -> 0.15 units); browser: hazard close-ups, Wyrm colours, spectator after death, team HUD, online hotpot through a 150 ms delay proxy with no errors.
+NOT tested: real phones on real ping, prediction during bumps (other dragons are not predicted, small corrections are expected).
+ponytail: only your own dragon's movement is predicted (no bullets, no other dragons, no bumps); a full rollback sim would be much bigger.
+ponytail: team crown time stays per player, the crown winner's team wins.

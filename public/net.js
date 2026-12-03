@@ -110,7 +110,7 @@ export function createBuffer(onEvents) {
         }),
         mines: a.mines.map((m) => ({ ...m, color: roster[m.owner]?.color ?? '#8a93a6' })),
       });
-      return { state: view, alpha: u };
+      return { state: view, alpha: u, last, now: rt + delay() };
     },
   };
 }

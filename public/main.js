@@ -13,6 +13,7 @@ import { initSound, setMuted } from './sound.js';
 import { startMusic, stopMusic, setIntensity } from './music.js';
 import { track, onProgress, levelInfo, dailies, isUnlocked, unlockLevel, keepOwned, roundXp, resetRoundXp } from './progress.js';
 import { initHype, hypeEvents, shout, clearHype } from './hype.js';
+import { predict, noteInput, notePing, resetPredict } from './predict.js';
 
 let ME = 'me';
 const LEVEL_IDS = ['easy', 'medium', 'hard'];
@@ -41,7 +42,8 @@ const settings = loadSettings();
 const input = createInput(() => !screens.game.hidden);
 
 let state, last, acc, raf;
-let killCam = null, pendingEmote = null, spec = null;
+let killCam = null, pendingEmote = null, spec = null, pinger = 0;
+const PING_MS = 2000;
 const KILLCAM_MS = 2800;
 const CAUSE = { basic: 'guns', missile: 'missiles', auto: 'tail guns', breath: 'fire breath', burn: 'burns', mine: 'a mine', bump: 'a body slam' };
 const camOn = (now) => !!killCam && now < killCam.until;
@@ -84,12 +86,14 @@ for (const t of $('look-tabs').children) t.addEventListener('click', () => { loo
 $('set-name').value = settings.name;
 $('set-color').value = settings.color;
 $('set-glow').checked = settings.glow;
+$('set-predict').checked = settings.predict;
 $('set-name').addEventListener('input', (e) => {
   settings.name = e.target.value.trim().slice(0, 12) || 'Player';
   saveSettings(settings);
 });
 $('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); preview(); drawTiles(); });
 $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.checked; saveSettings(settings); });
+$('set-predict').addEventListener('change', (e) => { settings.predict = e.target.checked; saveSettings(settings); });
 $('set-gfx').value = settings.gfx;
 $('set-gfx').addEventListener('change', (e) => { settings.gfx = e.target.value; saveSettings(settings); });
 const ctlLabels = () => {
@@ -412,7 +416,8 @@ function frame(now) {
   let alpha;
   if (conn) {
     const f = buf.frame(now);
-    if (f) { state = f.state; alpha = f.alpha; }
+    noteInput(now, input.angle());
+    if (f) { state = f.state; alpha = f.alpha; if (settings.predict) predict(state, ME, f.last, f.now, now); }
   } else {
     acc += Math.min(now - last, 250);
     last = now;
@@ -479,6 +484,7 @@ function closeRoom(msg = '') {
   conn?.close();
   conn = null;
   clearInterval(sender);
+  clearInterval(pinger);
   cancelAnimationFrame(raf);
   input.reset();
   show('menu');
@@ -490,6 +496,7 @@ function onNet(m) {
   else if (m.t === 'lobby') { buf.setRoster(m.players); lobbyScreen(m); }
   else if (m.t === 'start') startOnline(m);
   else if (m.t === 's') buf.push(m);
+  else if (m.t === 'pong') notePing(m.at, performance.now());
   else if (m.t === 'error') closeRoom(m.msg);
 }
 
@@ -526,6 +533,10 @@ function startOnline(m) {
   input.reset();
   clearInterval(sender);
   sender = setInterval(sendInput, TICK_MS);
+  clearInterval(pinger);
+  resetPredict();
+  pinger = setInterval(() => conn?.send({ t: 'ping', at: performance.now() }), PING_MS);
+  conn?.send({ t: 'ping', at: performance.now() });
   if (settings.music) startMusic();
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);

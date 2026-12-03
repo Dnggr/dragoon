@@ -978,6 +978,11 @@ function moveDragon(s, d) {
   }
 }
 
+export function predictMove(s, d, angle) {
+  if (Number.isFinite(angle)) d.target = angle;
+  moveDragon(s, d);
+}
+
 function keepIn(b, p, pad) {
   const dx = p.x - b.x, dy = p.y - b.y, len = Math.hypot(dx, dy), max = b.r - pad;
   if (len <= max) return;

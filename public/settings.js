@@ -1,6 +1,6 @@
 import { TOUCH } from './touch.js';
 const KEY = 'dragoon.settings';
-const DEFAULTS = { name: 'Player', color: '#e8453c', glow: !TOUCH, sound: true, music: true, skin: 'classic', gun: 'cannon', bullet: 'classic', missile: 'classic', gfx: 'auto', ctlOpacity: 0.85, ctlSize: 1, ctlPos: {} };
+const DEFAULTS = { name: 'Player', color: '#e8453c', glow: !TOUCH, sound: true, music: true, skin: 'classic', gun: 'cannon', bullet: 'classic', missile: 'classic', gfx: 'auto', ctlOpacity: 0.85, ctlSize: 1, ctlPos: {}, predict: true };
 
 export function loadSettings() {
   try {

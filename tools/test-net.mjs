@@ -5,6 +5,7 @@ import { topUp } from '../public/shared/loot.js';
 import { decode } from '../public/shared/snap.js';
 import { startServer, advance, snapshotOf } from '../server/server.js';
 import { createBuffer } from '../public/net.js';
+import { predict, resetPredict, notePing, noteInput } from '../public/predict.js';
 
 let failed = 0;
 const ok = (cond, name) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) failed++; };
@@ -154,6 +155,23 @@ await srv.close();
   ok(f.state.pickups.length === 1 && f.state.pickups[0].id === 3001, 'hidden tab: the pickups come out right after 3000 unseen snapshots');
   ok(f.state.score.a?.kills === 7, 'hidden tab: a score that arrived while hidden is not lost');
   ok(fired.length <= 200, `hidden tab: the old effects are not replayed in one burst (${fired.length} of 3001)`);
+}
+
+{
+  const s = createState(MAP.w, MAP.h, MAP.walls);
+  const d = addDragon(s, 'a', 'A', '#f00');
+  const snap = decode(JSON.parse(JSON.stringify(snapshotOf({ state: s, known: new Map(), events: [], score: '', bid: 0, pid: 0 }))));
+  const view = () => ({ ...s, walls: MAP.walls, dragons: { a: { ...snap.dragons.a, body: snap.dragons.a.body.map((b) => ({ ...b })) } } });
+  resetPredict();
+  const v1 = view();
+  predict(v1, 'a', snap, snap.k + 3.5, 1000);
+  const h = v1.dragons.a.body[0];
+  ok(Number.isFinite(h.x) && Number.isFinite(h.y) && Math.hypot(h.x - d.body[0].x, h.y - d.body[0].y) > 0.5, 'prediction before any steering input moves the head ahead on its heading');
+  notePing(0, 200);
+  noteInput(900, d.angle + Math.PI / 2);
+  const v2 = view();
+  predict(v2, 'a', snap, snap.k + 3.5, 1000);
+  ok(Math.abs(v2.dragons.a.angle - d.angle) > 0.05, 'prediction turns the head toward the newest steering input');
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

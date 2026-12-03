@@ -191,6 +191,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     else if (m.t === 'emote' && Number.isInteger(m.i)) c.emote = m.i;
     else if (m.t === 'respawn' && c.room.state?.dragons[c.id]?.alive === false) c.spawn = true;
     else if (m.t === 'leave') leave(c);
+    else if (m.t === 'ping' && Number.isFinite(m.at)) send(c, { t: 'pong', at: m.at });
   }
 
   wss.on('connection', (ws, req) => {
