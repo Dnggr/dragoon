@@ -303,3 +303,6 @@ body.edit-controls #layout-bar button { min-width: 0; padding: 8px 14px; }
 body.edit-controls .touch-zone, body.edit-controls #hud, body.edit-controls #feed, body.edit-controls #dead, body.edit-controls #killcam { display: none !important; }
 body.edit-controls .stick.ghost, body.edit-controls #weapons #w-skill, body.edit-controls #weapons #w-missile, body.edit-controls #emotes { pointer-events: auto; outline: 2px dashed #ffd24a; outline-offset: 4px; touch-action: none; z-index: 55; }
 body.edit-controls #emotes button { pointer-events: none; }
+#dead .spectate { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+#dead .spectate button { flex: none; width: auto; min-width: 0; padding: 4px 12px; font-size: 13px; }
+#standing .teams { font-weight: 700; margin-bottom: 4px; }

@@ -37,6 +37,7 @@
         <h3>Practice</h3>
         <p class="hint"><img src="assets/icons/bot.svg" alt="" class="inline-icon">Offline against 12 bots: 4 easy, 4 medium, 4 hard.</p>
         <p class="hint">Shrinking zone and control point always on.</p>
+        <label class="setting">Mode <select id="practice-mode"><option value="ffa">Free for all</option><option value="teams">Teams: you + 5 bots vs 6 bots</option></select></label>
         <button id="btn-practice">Start Practice</button>
       </div>
       <div class="card">
@@ -93,6 +94,7 @@
       <button id="btn-copy">Copy link</button>
     </div>
     <ul id="lobby-players"></ul>
+    <label class="setting" id="lobby-mode-row">Mode <select id="lobby-mode"><option value="ffa">Free for all</option><option value="teams">Teams: Red vs Blue</option><option value="coop">Co-op: everyone vs bots</option></select></label>
     <button id="btn-start">Start match</button>
     <p class="hint" id="lobby-note"></p>
     <button id="btn-lobby-leave" class="ghost">Leave</button>
@@ -144,7 +146,7 @@
     </div>
     <div id="dead" hidden>
       <h2>Your dragon fell</h2>
-      <p>Your body scattered into pickups.</p>
+      <p class="spectate">Watching <b id="spec-name"></b> <button id="btn-spec" class="small">Next</button></p>
       <button id="btn-respawn">Respawn</button>
       <button id="btn-menu">Menu</button>
     </div>

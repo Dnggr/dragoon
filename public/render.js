@@ -1,4 +1,4 @@
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS, ventPhase, hidden, inGrass, WALL_HP, wyrmOf } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS, ventPhase, hidden, inGrass, WALL_HP, wyrmOf, mates, TEAMS } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx, setFocus, shakeOffset, flashAt, setFxQuality } from './effects.js';
 import { ZONES, EMBLEM, mapOf } from './shared/map.js';
@@ -718,7 +718,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   drawDrop(ctx, state.drop, sx, sy, size, now);
   drawLair(ctx, state.boss, sx, sy, size, now, meId);
   drawHazards(ctx, state, sx, sy, size, now, onScreen);
-  const eye = me?.alive ? me.body[0] : cam, unseen = (d) => d !== me && hidden(state, d, eye.x, eye.y);
+  const eye = me?.alive ? me.body[0] : cam, unseen = (d) => d !== me && !mates(state, d, me) && hidden(state, d, eye.x, eye.y);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -902,6 +902,11 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
       ctx.shadowBlur = 0;
     }
 
+    if (d.team !== undefined) {
+      ctx.strokeStyle = TEAMS[d.team].color;
+      ctx.lineWidth = Math.max(2, size * 0.08);
+      ctx.beginPath(); ctx.arc(hx, hy, size * 1.05 * k, 0, Math.PI * 2); ctx.stroke();
+    }
     if (d.chill > 0) {
       ctx.strokeStyle = `rgba(160,225,255,${0.5 + 0.3 * Math.sin(now / 90)})`;
       ctx.lineWidth = size * 0.12;
@@ -924,7 +929,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
     ctx.fillStyle = frac > 0.5 ? '#5be08a' : frac > 0.25 ? '#ffd24a' : '#ff5a4a';
     ctx.fillRect(hx - bw / 2, top - bh, bw * frac, bh);
     if (d.shield > 0) { ctx.fillStyle = '#6fd8ff'; ctx.fillRect(hx - bw / 2, top, bw * Math.min(1, d.shield / MAX_SHIELD), bh * 0.6); }
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = d.team !== undefined ? TEAMS[d.team].color : '#fff';
     ctx.font = `${Math.max(11, size * 0.35)}px sans-serif`;
     const ny = top - bh - Math.max(8, size * 0.28);
     ctx.fillText(d.name, hx, ny);

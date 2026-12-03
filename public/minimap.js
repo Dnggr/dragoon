@@ -1,5 +1,5 @@
 import { ZONES } from './shared/map.js';
-import { hidden, wyrmOf } from './shared/sim.js';
+import { hidden, wyrmOf, mates, TEAMS } from './shared/sim.js';
 import { TOUCH } from './touch.js';
 
 const PX = 2;
@@ -202,10 +202,10 @@ function paint(ctx, W, H, state, me, head, view) {
   ctx.strokeStyle = 'rgba(255,255,255,0.3)';
   ctx.strokeRect(mx(view.x), my(view.y), view.w * k, view.h * k);
   for (const d of Object.values(state.dragons)) {
-    if (d === me || d.boss || !d.alive || !d.body.length || (me?.alive && hidden(state, d, me.body[0].x, me.body[0].y))) continue;
+    if (d === me || d.boss || !d.alive || !d.body.length || (me?.alive && !mates(state, d, me) && hidden(state, d, me.body[0].x, me.body[0].y))) continue;
     const h = d.body[0];
     if (off(h.x, h.y)) continue;
-    ctx.fillStyle = d.color;
+    ctx.fillStyle = d.team !== undefined ? TEAMS[d.team].color : d.color;
     ctx.strokeStyle = 'rgba(0,0,0,0.8)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();

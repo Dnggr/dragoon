@@ -70,6 +70,7 @@ export const ZONE_HOLD = secs(60);
 export const CROWN_TICKS = secs(20);
 const CROWN_WARN = [secs(10), secs(15)];
 export const BOSS_ID = 'boss';
+export const TEAMS = [{ name: 'RED', color: '#ff4d4d' }, { name: 'BLUE', color: '#3d9bff' }];
 const WYRM_LOOK = { skin: 'basilisk', gun: 'heavy3d', bullet: 'plasma', missile: 'hornet3d' };
 export const WYRMS = [
   { name: 'THE VOID WYRM', color: '#8b3dff', rgb: '160,80,255', hint: 'plasma novas and homing missiles' },
@@ -244,9 +245,24 @@ export function addDragon(s, id, name, color, look) {
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < safe));
     if (crowded) continue;
     if (s.boss) s.boss.in = s.boss.in.filter((i) => i !== id);
-    return (s.dragons[id] = newDragon(id, name, color, look, angle, body));
+    const d = (s.dragons[id] = newDragon(id, name, color, look, angle, body));
+    if (s.teams) d.team = s.teamOf[id] ??= smallerTeam(s, id);
+    return d;
   }
 }
+
+function smallerTeam(s, id) {
+  const n = [0, 0];
+  for (const d of Object.values(s.dragons)) if (d.id !== id && !d.boss && d.team !== undefined) n[d.team]++;
+  return n[1] < n[0] ? 1 : 0;
+}
+
+export function setTeams(s, teamOf = {}) {
+  s.teams = true;
+  s.teamOf = teamOf;
+}
+
+export const mates = (s, a, b) => !!s.teams && !!a && !!b && a.team !== undefined && a.team === b.team;
 
 function newDragon(id, name, color, look, angle, body) {
   return { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: null, use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
@@ -256,7 +272,7 @@ const nearLair = (s, x, y, pad) => !!s.boss && dist(x, y, s.boss.x, s.boss.y) < 
 export const locked = (s, d) => !!s.boss?.live && s.boss.in.includes(d.id);
 export const safeInLair = (s, x, y) => !!s.boss?.live && dist(x, y, s.boss.x, s.boss.y) < s.boss.r;
 const inLair = (s, d) => !!s.boss?.live && !d.boss && d.alive && d.body.length > 0 && dist(d.body[0].x, d.body[0].y, s.boss.x, s.boss.y) < s.boss.r;
-export const truce = (s, a, b) => !!a && !!b && a !== b && !a.boss && !b.boss && (inLair(s, a) || inLair(s, b));
+export const truce = (s, a, b) => !!a && !!b && a !== b && !a.boss && !b.boss && (inLair(s, a) || inLair(s, b) || mates(s, a, b));
 let world = null;
 export const WALL_HP = 240;
 const VENT_PERIOD = secs(9);
@@ -693,7 +709,9 @@ function endRound(s, win, crowned) {
   Object.assign(s.zone, { stage: 'over', t: ROUND_PAUSE, len: ROUND_PAUSE, dps: 0 });
   if (s.point) Object.assign(s.point, { owner: null, n: 0 });
   const me = Object.fromEntries(Object.entries(s.stats).map(([id, t]) => [id, [Math.round(t.dmg), t.len, t.cuts, Math.round(t.boss), Math.floor(((ct[id] ?? 0) * TICK_MS) / 1000)]]));
-  s.events.push({ t: 'round', n: s.round ?? 1, win: board[0]?.id, board, crown: crowned, aw: awards(s), st: me });
+  const team = s.teams ? s.dragons[win]?.team ?? teamLead(s) : undefined;
+  const wins = team === undefined ? [] : Object.values(s.dragons).filter((d) => d.team === team).map((d) => d.id);
+  s.events.push({ t: 'round', n: s.round ?? 1, win: board[0]?.id, board, crown: crowned, aw: awards(s), st: me, ...(team === undefined ? {} : { team, wins, tk: teamKills(s) }) });
 }
 
 function crownOn(s) {
@@ -719,6 +737,13 @@ function tickCrown(s) {
   if (CROWN_WARN.includes(t)) s.events.push({ t: 'crownwarn', id: d.id, k: d.name, c: d.color, s: Math.round((t * TICK_MS) / 1000) });
   if (t >= CROWN_TICKS) endRound(s, d.id, true);
 }
+
+export const teamKills = (s) => {
+  const k = [0, 0];
+  for (const d of Object.values(s.dragons)) if (d.team !== undefined) k[d.team] += s.score[d.id]?.kills ?? 0;
+  return k;
+};
+const teamLead = (s) => { const [r, b] = teamKills(s); return b > r ? 1 : 0; };
 
 export const ranking = (s) => Object.values(s.dragons)
   .filter((d) => !d.boss)
@@ -768,7 +793,7 @@ function tickPoint(s) {
   if (pt.wait > 0) { if (--pt.wait === 0) placePoint(s); return; }
   const on = Object.values(s.dragons).filter((d) => d.alive && !d.boss && dist(d.body[0].x, d.body[0].y, pt.x, pt.y) < pt.r);
   pt.n = on.length;
-  if (on.length > 1) return;
+  if (new Set(on.map((d) => (s.teams ? d.team : d.id))).size > 1) return;
   if (!on.length) { pt.p = Math.max(0, pt.p - 0.5); if (!pt.p) pt.owner = null; return; }
   const d = on[0];
   if (pt.owner && pt.owner !== d.id) { pt.p -= 2; if (pt.p > 0) return; pt.p = 0; }

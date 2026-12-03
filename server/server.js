@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createState, addDragon, step, startZone, startObjective, TICK_MS } from '../public/shared/sim.js';
+import { createState, addDragon, step, startZone, startObjective, setTeams, TICK_MS } from '../public/shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from '../public/shared/bot.js';
 import { pickMap } from '../public/shared/map.js';
 import { topUp } from '../public/shared/loot.js';
@@ -13,6 +13,7 @@ import { DEFAULT_LOOK } from '../public/looks.js';
 const MAX_PLAYERS = 4;
 const HOTPOT = 'HOTPOT';
 const HOTPOT_SIZE = 8;
+const COOP_BOTS_MAX = 9;
 const HOTPOT_MAX = 12;
 const BOT_RESPAWN = 100;
 const BOT_LEVEL = ['easy', 'medium', 'hard'];
@@ -101,6 +102,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     room.clients.set(c.id, c);
     c.room = room;
     if (room.hotpot) balanceBots(room);
+    if (room.mode === 'coop') room.state.teamOf[c.id] = 0;
     send(c, { t: 'joined', id: c.id, room: room.code });
     lobby(room);
     if (room.state) {
@@ -135,8 +137,16 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     }
   }
 
-  function startMatch(room, battle) {
+  function startMatch(room, battle, mode) {
     const m = pickMap(), s = room.state = createState(m.w, m.h, m.walls, m.id);
+    if (mode === 'teams') setTeams(s);
+    room.mode = mode;
+    if (mode === 'coop') {
+      room.bots = [];
+      const want = Math.min(COOP_BOTS_MAX, room.clients.size * 2 + 1);
+      for (let slot = 0; slot < want; slot++) room.bots.push({ id: `bot${slot}`, slot, level: BOT_LEVEL[slot % 3], name: BOT_NAMES[slot], color: BOT_COLORS[slot], look: botLook(), ai: newBot(BOT_LEVEL[slot % 3]), wait: 0 });
+      setTeams(s, Object.fromEntries([...[...room.clients.keys()].map((id) => [id, 0]), ...room.bots.map((b) => [b.id, 1])]));
+    }
     if (battle) { startZone(s); startObjective(s); }
     topUp(s);
     Object.assign(room, { known: new Map(), events: [], score: '', bid: 0, pid: 0 });
@@ -176,7 +186,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
       Object.assign(c, profile(m));
       enter(room, c);
     } else if (!c.room) return;
-    else if (m.t === 'start' && c.room.host === c.id && !c.room.state) startMatch(c.room, m.battle !== false);
+    else if (m.t === 'start' && c.room.host === c.id && !c.room.state) startMatch(c.room, m.battle !== false, m.mode);
     else if (m.t === 'input') { c.input = cleanInput(m); c.last = now; }
     else if (m.t === 'emote' && Number.isInteger(m.i)) c.emote = m.i;
     else if (m.t === 'respawn' && c.room.state?.dragons[c.id]?.alive === false) c.spawn = true;

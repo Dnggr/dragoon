@@ -1,4 +1,4 @@
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP, WYRMS, todayWyrm, CHILL_TICKS } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP, WYRMS, todayWyrm, CHILL_TICKS, setTeams } from '../public/shared/sim.js';
 import { MAP, MAPS } from '../public/shared/map.js';
 import { encode, decode } from '../public/shared/snap.js';
 import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
@@ -1384,7 +1384,7 @@ function duel(l1, l2, n = 60) {
   step(f, {});
   ok(a.chill > 0 && f.events.some((e) => e.t === 'chill'), 'a Frost Wyrm shot chills you');
   const g = createState(400, 400, []), c = addDragon(g, 'c', 'C', '#0f0'), w = addDragon(g, 'w', 'W', '#00f');
-  for (const d of [c, w]) d.body.forEach((seg, i) => { seg.x = seg.px = 100 - i * 0.8; seg.y = seg.py = d === c ? 100 : 200; });
+  for (const d of [c, w]) { d.angle = d.target = 0; d.body.forEach((seg, i) => { seg.x = seg.px = 100 - i * 0.8; seg.y = seg.py = d === c ? 100 : 200; }); }
   c.chill = CHILL_TICKS;
   for (let i = 0; i < 20; i++) step(g, {});
   ok(c.body[0].x - 100 < (w.body[0].x - 100) * 0.75, 'a chilled dragon moves slower');
@@ -1398,6 +1398,48 @@ function duel(l1, l2, n = 60) {
   ok(b.burn > 0 && b.burnBy === BOSS_ID, 'crossing the fire trail sets you on fire');
   const snap = decode(encode(r, { adds: [], gone: [], events: [], score: null }));
   ok(snap.boss.v === 2 && snap.boss.fires.length === r.boss.fires.length, 'snapshots carry the Wyrm kind and its fire trail');
+}
+
+{
+  const s = createState(200, 200, []);
+  setTeams(s);
+  const ids = ['a', 'b', 'c', 'd'], ds = ids.map((id) => addDragon(s, id, id, '#fff'));
+  ok(ds.filter((d) => d.team === 0).length === 2 && ds.filter((d) => d.team === 1).length === 2, 'team mode splits players evenly');
+  const [a, b] = ds.filter((d) => d.team === 0), e = ds.find((d) => d.team === 1);
+  ok(truce(s, a, b) && !truce(s, a, e), 'teammates cannot hurt each other, enemies can');
+  const hp = b.body[1].hp;
+  s.bullets.push({ x: b.body[1].x - 0.3, y: b.body[1].y, px: b.body[1].x - 0.6, py: b.body[1].y, vx: 0.3, vy: 0, r: 0.15, owner: a.id, kind: 'basic', ttl: 5, life: 5, dmg: 10 });
+  step(s, {});
+  ok(b.body[1].hp === hp, 'a teammate shot does no damage');
+  delete s.dragons[a.id];
+  const back = addDragon(s, a.id, a.id, '#fff');
+  ok(back.team === 0, 'a respawn keeps your team');
+  const co = createState(200, 200, []);
+  setTeams(co, { h1: 0, h2: 0, bot0: 1 });
+  ok(['h1', 'h2', 'bot0'].map((id) => addDragon(co, id, id, '#fff').team).join() === '0,0,1', 'co-op puts the humans together against the bots');
+  const snap = decode(encode(s, { adds: [], gone: [], events: [], score: null }));
+  ok(snap.teams && snap.dragons[e.id].team === 1, 'snapshots carry team mode and each team');
+}
+
+{
+  const s = createState(400, 400, []);
+  setTeams(s);
+  startZone(s);
+  startObjective(s);
+  const a = addDragon(s, 'a', 'A', '#f00'), b = addDragon(s, 'b', 'B', '#0f0'), c = addDragon(s, 'c', 'C', '#00f');
+  const pt = s.point;
+  pt.wait = 0;
+  const on = (d, k) => d.body.forEach((seg, i) => { seg.x = seg.px = pt.x + k - i * 0.8; seg.y = seg.py = pt.y; });
+  const mate = [b, c].find((d) => d.team === a.team), foe = [b, c].find((d) => d.team !== a.team);
+  for (const d of [a, b, c]) d.speed = 0;
+  on(a, 0); on(mate, 1); on(foe, 200);
+  step(s, {});
+  step(s, {});
+  ok(pt.p > 0, 'two teammates on the point still capture it');
+  on(foe, 0.5);
+  const p = pt.p;
+  step(s, {});
+  ok(pt.p === p, 'an enemy on the point freezes it');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

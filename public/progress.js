@@ -135,7 +135,7 @@ export function track(events, me, myLevel) {
       const place = e.board.findIndex((r) => r.id === me);
       addXp(XP.round, 'round');
       count('rounds');
-      if (place === 0) addXp(XP.win, 'win');
+      if (place === 0 || e.wins?.includes(me)) addXp(XP.win, 'win');
       else if (place > 0 && place < 3) addXp(XP.top3, 'top3');
       if (place >= 0 && place < 3) count('top3');
     }

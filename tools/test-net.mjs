@@ -102,6 +102,20 @@ ok(room.host === B.last('joined').id, 'host passes to the next player when the h
 for (const c of [B, C, D, E]) c.ws.close();
 await wait(200);
 ok(srv.rooms.size === 0, 'an empty room is deleted');
+{
+  const H = await open(), G = await open();
+  H.send({ t: 'create', name: 'Host' });
+  await wait(80);
+  G.send({ t: 'join', room: H.last('joined').room, name: 'Guest' });
+  await wait(80);
+  H.send({ t: 'start', mode: 'coop' });
+  await wait(400);
+  const r = srv.rooms.get(H.last('joined').room), ds = Object.values(r.state.dragons);
+  const humans = ds.filter((d) => !d.id.startsWith('bot')), bots = ds.filter((d) => d.id.startsWith('bot'));
+  ok(r.state.teams && humans.length === 2 && humans.every((d) => d.team === 0) && bots.length === 5 && bots.every((d) => d.team === 1), `co-op room: 2 friends on Red vs 5 bots on Blue (${humans.length} vs ${bots.length})`);
+  ok(decode(H.last('s')).teams, 'co-op snapshots say team mode is on');
+  for (const c of [H, G]) c.ws.close();
+}
 await srv.close();
 
 {
