@@ -1,6 +1,6 @@
 import { ZONES } from './shared/map.js';
 import { hidden, wyrmOf, mates, TEAMS } from './shared/sim.js';
-import { TOUCH } from './touch.js';
+import { TOUCH, uiScale } from './touch.js';
 
 const PX = 2;
 const MARGIN = 14;
@@ -138,8 +138,8 @@ export function drawMinimap(ctx, W, H, state, me, quality, head, view) {
 
 function geom(W, H) {
   if (TOUCH) {
-    const R = Math.min(48, Math.max(38, Math.min(W, H) * 0.11));
-    return { R, cx: W - R - 8, cy: 36 + R };
+    const ui = uiScale(), R = 48 * ui;
+    return { R, cx: W - R - 8 * ui, cy: 36 * ui + R };
   }
   const R = Math.min(220, Math.max(140, W * 0.15)) / 2;
   return { R, cx: W - R - MARGIN, cy: H - R - MARGIN };

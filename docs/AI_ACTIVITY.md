@@ -512,3 +512,10 @@ Changed (touch only, desktop untouched): `style.css` compact HUD (170 px, smalle
 Bug found and fixed: on touch the emote buttons (z-index 4) sat under the stick touch zones (z-index 5), so they could not be tapped in game; now z-index 10.
 Testing done: before/after screenshots on the three emulated phones, Chat opens and closes after sending, no page errors; all suites pass (the Hard duel kill test in test-modules failed once on a random seed and passed on rerun, sim untouched).
 NOT tested: a real phone, notched phones (safe-area insets).
+
+## 2026-12-03: Session 42 (phone UI on small phones)
+User reported: still blocking on their small phone.
+Measured: at 568x320 (iPhone SE sideways) and 640x300 (sideways with the browser bar) the HUD, buttons, sticks and minimap kept their full pixel size, so they took a much bigger share of the screen.
+Changed: `touch.js uiScale()` = min(short side / 390, long side / 800), clamped 0.68 to 1, set as CSS `--ui` and multiplied into the control `scale` (sticks, missile/skill buttons, emotes), re-applied on resize. `style.css` applies `zoom: var(--ui)` to the HUD, pills, standing, zone, feed, top buttons, boss bar, callouts, kill cam, death and round panels. `minimap.js` sizes the touch minimap from `uiScale()`.
+Testing done: screenshots at 568x320, 640x300, 320x568, 360x640 and the Session 41 sizes (844x390 unchanged); all suites pass.
+NOT tested: a real phone; CSS `zoom` needs Firefox 126+ (older Firefox ignores it and shows the Session 41 sizes).

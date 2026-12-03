@@ -61,9 +61,18 @@ function place(el, pos) {
     : { position: '', left: '', top: '', right: '', bottom: '', transform: '', scale });
 }
 
+export function uiScale() {
+  const lo = Math.min(innerWidth, innerHeight), hi = Math.max(innerWidth, innerHeight);
+  return TOUCH ? Math.min(1, Math.max(0.68, Math.min(lo / 390, hi / 800))) : 1;
+}
+
+let last = {};
 export function applyControls(settings) {
   if (!TOUCH) return;
-  scale = settings.ctlSize ?? 1;
+  last = settings;
+  const ui = uiScale();
+  scale = (settings.ctlSize ?? 1) * ui;
+  document.body.style.setProperty('--ui', ui);
   document.body.style.setProperty('--ctl-op', settings.ctlOpacity ?? 0.85);
   for (const [key, el] of Object.entries(ctl)) place(el, settings.ctlPos?.[key]);
 }
@@ -112,4 +121,5 @@ export function attachTouch(game, input) {
   emotes.addEventListener('click', (e) => { if (!document.body.classList.contains('edit-controls')) emotes.classList.toggle('open', e.target === toggle && !emotes.classList.contains('open')); });
   draggable('emotes', emotes);
   make('div', 'rotate-hint', game, 'Turn your phone sideways for a bigger view');
+  addEventListener('resize', () => applyControls(last));
 }

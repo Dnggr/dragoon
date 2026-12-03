@@ -206,7 +206,7 @@ body.touch #btn-music { right: calc(max(6px, env(safe-area-inset-right)) + 94px)
 body.touch #dead { bottom: 6%; z-index: 10; padding: 14px 22px; }
 body.touch #dead button { min-width: 160px; padding: 14px 18px; }
 
-body.touch #weapons { top: calc(max(4px, env(safe-area-inset-top)) + 40px); bottom: auto; left: max(6px, env(safe-area-inset-left)); transform: none; flex-direction: row; gap: 3px; padding: 0; background: none; border: 0; box-shadow: none; opacity: 0.85; }
+body.touch #weapons { top: calc(max(4px, env(safe-area-inset-top)) + 40px * var(--ui, 1)); bottom: auto; left: max(6px, env(safe-area-inset-left)); transform: none; flex-direction: row; gap: 3px; padding: 0; background: none; border: 0; box-shadow: none; opacity: 0.85; }
 body.touch #weapons .slot { width: auto; min-width: 0; flex-direction: row; padding: 2px 5px 4px 2px; gap: 3px; font-size: 10px; background: rgba(0,0,0,0.4); border-radius: 6px; }
 body.touch #weapons .slot::before { display: none; }
 body.touch #weapons img { width: 18px; height: 18px; padding: 2px; border-radius: 5px; box-shadow: none; }
@@ -218,6 +218,7 @@ body.touch #weapons #w-missile { bottom: calc(max(14px, env(safe-area-inset-bott
 body.touch #weapons #w-skill span, body.touch #weapons #w-missile span { display: none; }
 body.touch #weapons #w-skill img, body.touch #weapons #w-missile img { width: 40px; height: 40px; }
 body.touch #weapons #w-skill::after, body.touch #weapons #w-missile::after { left: 0; right: auto; width: 100%; height: var(--fill); opacity: 0.4; }
+body.touch #hud, body.touch #standing, body.touch #zone, body.touch #feed, body.touch #btn-leave, body.touch #btn-mute, body.touch #btn-music, body.touch #weapons .slot:not(#w-skill):not(#w-missile), body.touch #boss-bar, body.touch #callouts, body.touch #killcam, body.touch #dead, body.touch #round { zoom: var(--ui, 1); }
 body.touch #weapons .down { border-width: 4px; background: color-mix(in srgb, var(--c) 40%, #10131a); }
 
 .touch-zone { position: fixed; top: 0; bottom: 0; width: 50%; z-index: 5; touch-action: none; }
