@@ -4,11 +4,11 @@ import { pickMap, mapOf } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
-import { draw, resize, setFollow, emoteEvents, toWorld, drawLookPreview, drawThumb, onSpriteLoad, getQuality, setQuality } from './render.js';
+import { draw, resize, setFollow, emoteEvents, toWorld, drawLookPreview, drawThumb, onSpriteLoad, getQuality, setQuality, setUltra } from './render.js';
 import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
-import { TOUCH, attachTouch } from './touch.js';
+import { TOUCH, attachTouch, applyControls, editControls } from './touch.js';
 import { initSound, setMuted } from './sound.js';
 import { startMusic, stopMusic, setIntensity } from './music.js';
 import { track, onProgress, levelInfo, dailies, isUnlocked, unlockLevel, keepOwned, roundXp, resetRoundXp } from './progress.js';
@@ -90,6 +90,31 @@ $('set-name').addEventListener('input', (e) => {
 });
 $('set-color').addEventListener('input', (e) => { settings.color = e.target.value; saveSettings(settings); preview(); drawTiles(); });
 $('set-glow').addEventListener('change', (e) => { settings.glow = e.target.checked; saveSettings(settings); });
+$('set-gfx').value = settings.gfx;
+$('set-gfx').addEventListener('change', (e) => { settings.gfx = e.target.value; saveSettings(settings); });
+const ctlLabels = () => {
+  $('set-ctl-op').value = Math.round(settings.ctlOpacity * 100);
+  $('out-ctl-op').textContent = `${Math.round(settings.ctlOpacity * 100)}%`;
+  $('set-ctl-size').value = Math.round(settings.ctlSize * 100);
+  $('out-ctl-size').textContent = `${Math.round(settings.ctlSize * 100)}%`;
+};
+ctlLabels();
+$('set-ctl-op').addEventListener('input', (e) => { settings.ctlOpacity = Number(e.target.value) / 100; saveSettings(settings); ctlLabels(); applyControls(settings); });
+$('set-ctl-size').addEventListener('input', (e) => { settings.ctlSize = Number(e.target.value) / 100; saveSettings(settings); ctlLabels(); applyControls(settings); });
+$('btn-layout').addEventListener('click', () => {
+  show('game');
+  editControls(true, (key, pos) => { settings.ctlPos = { ...settings.ctlPos, [key]: pos }; saveSettings(settings); applyControls(settings); });
+});
+$('lay-reset').addEventListener('click', () => { settings.ctlPos = {}; saveSettings(settings); applyControls(settings); });
+$('lay-done').addEventListener('click', () => { editControls(false); show('menu'); });
+
+const GFX = { low: 0, medium: 1, high: 2, ultra: 2 };
+function applyGfx() {
+  setUltra(settings.gfx === 'ultra');
+  if (settings.gfx in GFX) setQuality(canvas, GFX[settings.gfx]);
+  else qMax = 2;
+  resize(canvas);
+}
 
 function profileCard() {
   const { level, into, need } = levelInfo();
@@ -158,7 +183,7 @@ function startPractice() {
   $('feed').replaceChildren();
   standingKey = '';
   show('game');
-  resize(canvas);
+  applyGfx();
   spawnMe();
   bots.forEach(spawnBot);
   if (settings.music) startMusic();
@@ -346,6 +371,7 @@ function zoneBar(me) {
 
 let ftAvg = 16.7, lastFrame = 0, qClock = 0, qMax = TOUCH ? 2 : 2;
 function adaptQuality(now) {
+  if (settings.gfx !== 'auto') return;
   const dt = now - lastFrame;
   lastFrame = now;
   if (dt <= 0 || dt > 250) return;
@@ -359,7 +385,7 @@ function adaptQuality(now) {
 
 let lastDrawn = 0;
 function frame(now) {
-  if (TOUCH && now - lastDrawn < 14) { raf = requestAnimationFrame(frame); return; }
+  if (TOUCH && settings.gfx !== 'ultra' && now - lastDrawn < 14) { raf = requestAnimationFrame(frame); return; }
   lastDrawn = now;
   adaptQuality(now);
   let alpha;
@@ -475,7 +501,7 @@ function startOnline(m) {
   $('feed').replaceChildren();
   $('dead').hidden = true;
   show('game');
-  resize(canvas);
+  applyGfx();
   input.reset();
   clearInterval(sender);
   sender = setInterval(sendInput, TICK_MS);
@@ -523,6 +549,7 @@ function goFullscreen() {
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
 }
 attachTouch($('game'), input);
+applyControls(settings);
 for (const id of ['btn-practice', 'btn-hotpot', 'btn-create', 'btn-join']) $(id).addEventListener('click', () => { goFullscreen(); initSound(settings.sound); });
 const muteLabel = () => {
   $('btn-mute').textContent = 'SFX';
@@ -543,7 +570,7 @@ window.addEventListener('keydown', (e) => {
 });
 muteLabel();
 $('btn-practice').addEventListener('click', startPractice);
-for (const b of document.querySelectorAll('#emotes button')) b.addEventListener('click', (ev) => { ev.currentTarget.blur(); sendEmote(Number(b.dataset.e)); });
+for (const b of document.querySelectorAll('#emotes button')) b.addEventListener('click', (ev) => { ev.currentTarget.blur(); if (!document.body.classList.contains('edit-controls')) sendEmote(Number(b.dataset.e)); });
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);

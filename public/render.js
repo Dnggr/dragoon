@@ -304,6 +304,8 @@ export function toWorld(px, py) {
 const DPR_BY_QUALITY = [1, 1.5, 2];
 let quality = TOUCH ? 1 : 2;
 export const getQuality = () => quality;
+let ultra = false;
+export const setUltra = (on) => { ultra = on; };
 setFxQuality(quality);
 export function setQuality(canvas, q) {
   if (q === quality) return;
@@ -312,7 +314,7 @@ export function setQuality(canvas, q) {
   resize(canvas);
 }
 export function resize(canvas) {
-  const dpr = Math.min(window.devicePixelRatio || 1, TOUCH || quality < 2 ? DPR_BY_QUALITY[quality] : 4);
+  const dpr = Math.min(window.devicePixelRatio || 1, quality < 2 ? DPR_BY_QUALITY[quality] : ultra ? 3 : TOUCH ? DPR_BY_QUALITY[2] : 4);
   canvas.width = canvas.clientWidth * dpr;
   canvas.height = canvas.clientHeight * dpr;
 }

@@ -220,6 +220,11 @@ Done when: at least 3 distinct builds are viable.
 - [ ] User playtest: kill cam length, emote button spot on phones, awards
 - [ ] Render deploy for online emotes, kill info, stats
 
+### Session 38: graphics setting, movable controls
+- [x] Graphics: Auto / Low / Medium / High / Ultra (no fps cap, sharper)
+- [x] Touch controls: opacity, size, drag-to-move editor with reset
+- [ ] User playtest on the brother's phone (Ultra) and a weaker phone
+
 ### Phase 8: Match flow
 - [x] Win condition (Session 21, different rule: the round ends when the last circle has held, the top of the standing wins; "last alive" cannot happen because dragons respawn), results panel, automatic next round, back to the menu with Leave
 - [ ] Rematch button / vote (parked: rounds start by themselves)

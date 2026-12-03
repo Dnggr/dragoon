@@ -284,9 +284,22 @@ body:not(.touch) .touch-only, body.touch .keys-only { display: none; }
 #emotes { position: absolute; left: 12px; bottom: 44px; display: flex; gap: 6px; z-index: 4; }
 #emotes button { min-width: 0; padding: 5px 9px; font-size: 12px; opacity: 0.75; }
 #emotes button:hover { opacity: 1; }
-body.touch #emotes { left: auto; right: 8px; bottom: auto; top: 40%; flex-direction: column; }
+body.touch #emotes { left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
 body.touch #emotes button { padding: 8px 10px; font-size: 13px; }
 #round-stats { color: #e9eef7 !important; font-size: 14px; }
 #round-awards { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 #round-awards li { padding: 3px 10px !important; border-radius: 999px !important; background: rgba(255,210,74,0.14) !important; font-size: 13px !important; font-weight: 700 !important; }
 #round-awards li.me { outline: 1px solid #ffd24a; }
+
+label.setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+label.setting select, label.setting input[type=range] { flex: 1 1 160px; min-width: 0; }
+label.setting output { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
+#btn-layout { width: 100%; min-width: 0; margin-top: 10px; }
+body.touch .stick, body.touch #weapons #w-skill, body.touch #weapons #w-missile, body.touch #emotes { opacity: var(--ctl-op, 0.85); }
+#layout-bar { display: none; }
+body.edit-controls #layout-bar { display: flex; position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(10,12,18,0.94); border: 1px solid #ffd24a; border-radius: 12px; }
+body.edit-controls #layout-bar p { margin: 0 6px 0 0; font-size: 13px; }
+body.edit-controls #layout-bar button { min-width: 0; padding: 8px 14px; }
+body.edit-controls .touch-zone, body.edit-controls #hud, body.edit-controls #feed, body.edit-controls #dead, body.edit-controls #killcam { display: none !important; }
+body.edit-controls .stick.ghost, body.edit-controls #weapons #w-skill, body.edit-controls #weapons #w-missile, body.edit-controls #emotes { pointer-events: auto; outline: 2px dashed #ffd24a; outline-offset: 4px; touch-action: none; z-index: 55; }
+body.edit-controls #emotes button { pointer-events: none; }

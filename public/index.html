@@ -67,6 +67,20 @@
       </div>
       <div class="look-grid" id="look-grid"></div>
       <label class="check"><input id="set-glow" type="checkbox"> Glow effects</label>
+      <label class="setting">Graphics
+        <select id="set-gfx">
+          <option value="auto">Auto (adapts to your device)</option>
+          <option value="low">Low (fastest)</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="ultra">Ultra (sharpest, no fps cap)</option>
+        </select>
+      </label>
+      <div class="touch-only">
+        <label class="setting">Controls opacity <output id="out-ctl-op"></output><input id="set-ctl-op" type="range" min="20" max="100" step="5"></label>
+        <label class="setting">Controls size <output id="out-ctl-size"></output><input id="set-ctl-size" type="range" min="70" max="140" step="5"></label>
+        <button id="btn-layout" class="ghost">Move controls</button>
+      </div>
       <p class="hint">Looks are cosmetic only: same range, damage and hitbox for everyone.</p>
     </aside>
   </section>
@@ -99,6 +113,7 @@
     <div id="zone" hidden></div>
     <div id="feed"></div>
     <div id="killcam" hidden></div>
+    <div id="layout-bar"><p>Drag the sticks and buttons where you like them</p><button id="lay-reset" class="ghost">Reset</button><button id="lay-done">Done</button></div>
     <div id="emotes"><button data-e="0">1 GG</button><button data-e="1">2 Help!</button><button data-e="2">3 Boss!</button><button data-e="3">4 LOL</button></div>
     <div id="boss-bar" hidden><b>THE WYRM</b><div><i id="boss-fill"></i></div><small id="boss-note">locked in until it falls · no friendly fire</small></div>
     <div id="callouts"></div>

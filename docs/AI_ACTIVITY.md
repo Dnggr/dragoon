@@ -476,3 +476,12 @@ Bugs found and fixed (`sim.js` unless noted):
 Changed: `bot.js brave()` (only Hard / level 4+ / 12+ blocks enter, others steer out); `BOSS_HEAD` 1200 -> 900 (bots-only kill rate ~50% after the bot change, 3/10 before). Features: see ARCHITECTURE Session 37 and GAME_DESIGN "Session 37 additions"; `server.js` forwards emotes; `index.html` killcam, emote bar, round stats/awards; `style.css`.
 Testing done: all suites pass 3 runs in a row; new tests (emote event, rate limit, bad id, kill event cause/length/level, stats, respawn lock); headless screenshots of the emote buttons and bubble.
 NOT tested: the kill cam banner and the round stats panel in a browser (needs a death / a full round); online (needs the Render deploy).
+
+## 2026-12-03: Session 38 (graphics setting, movable controls, control opacity)
+User asked (brother's suggestion, strong phone): a graphics setting; movable touch controls and their opacity.
+Changed:
+- Settings card: Graphics select (Auto = the adaptive quality as before; Low/Medium/High = fixed quality 0/1/2; Ultra = quality 2 with canvas pixel ratio up to 3 and no 60 fps cap on touch). `render.js setUltra`, `main.js applyGfx` on game start, `adaptQuality` only in Auto. Saved as `settings.gfx`.
+- Touch only: Controls opacity (20-100%) and size (70-140%) sliders (`settings.ctlOpacity`, `ctlSize`, CSS var `--ctl-op`, CSS `scale`), and "Move controls": shows the game screen in edit mode (`body.edit-controls`), the steer and aim sticks, missile and skill buttons and the emote row can be dragged; positions saved as screen fractions (`settings.ctlPos`); Reset / Done. `touch.js applyControls/editControls`. A stick that was moved works from its spot when you touch near it, a touch elsewhere still makes a floating stick.
+- Fixed: on phones the emote column (Session 37) covered the skill button; the emote row now sits at the bottom centre.
+Testing done: emulated phone (844x390, 3x, touch): drag in the editor saves and applies in game, opacity/size apply, each graphics level gives the expected quality and pixel ratio (1, 1.5, 2, 3), no page errors; all suites pass.
+NOT tested: a real phone, 120 Hz in Ultra.
