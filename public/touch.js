@@ -106,6 +106,10 @@ export function attachTouch(game, input) {
     hold(el, (on) => input.setTouch({ [field]: on }));
     draggable(key, el);
   }
-  draggable('emotes', document.getElementById('emotes'));
+  const emotes = document.getElementById('emotes');
+  const toggle = make('button', 'emote-toggle', emotes, 'Chat');
+  emotes.prepend(toggle);
+  emotes.addEventListener('click', (e) => { if (!document.body.classList.contains('edit-controls')) emotes.classList.toggle('open', e.target === toggle && !emotes.classList.contains('open')); });
+  draggable('emotes', emotes);
   make('div', 'rotate-hint', game, 'Turn your phone sideways for a bigger view');
 }

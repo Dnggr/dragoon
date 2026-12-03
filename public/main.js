@@ -323,7 +323,7 @@ function showRound(e) {
 }
 
 let standingKey = '';
-const STANDING_ROWS = TOUCH ? 4 : 8;
+const STANDING_ROWS = TOUCH ? 3 : 8;
 function standing() {
   const rows = ranking(state).map((r) => ({ id: r.d.id, d: r.d, kills: r.kills, deaths: r.deaths }));
   const key = JSON.stringify(rows.map((r) => [r.id, r.kills, r.deaths, r.d.alive, r.d.team]));
@@ -452,7 +452,7 @@ function hud(me) {
   bar('hud-xp-fill', frags >= MAX_FRAGS ? 1 : (frags % FRAGS_PER_LEVEL) / FRAGS_PER_LEVEL);
   const storm = me.alive && state.zone?.dps && !inZone(state, head.x, head.y) && !safeInLair(state, head.x, head.y);
   const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean) : [];
-  put($('hud-stats'), 'text', me.alive
+  put($('hud-stats'), 'text', TOUCH ? flags.join(' · ') : me.alive
     ? [`DMG x${damageMult(me).toFixed(2)}`, `SIZE x${scaleOf(me).toFixed(2)}`, `LEN ${me.body.length}`, TOUCH ? '' : `CAP ${capOf('gun', me.level)}/${capOf('rapid', me.level)}/${capOf('missile', me.level)}/${capOf('shield', me.level)}`, ...flags].filter(Boolean).join('  ·  ')
     : 'Dead');
   $('hud').classList.toggle('alert', flags.length > 0);
@@ -603,7 +603,7 @@ window.addEventListener('keydown', (e) => {
 });
 muteLabel();
 $('btn-practice').addEventListener('click', startPractice);
-for (const b of document.querySelectorAll('#emotes button')) b.addEventListener('click', (ev) => { ev.currentTarget.blur(); if (!document.body.classList.contains('edit-controls')) sendEmote(Number(b.dataset.e)); });
+for (const b of document.querySelectorAll('#emotes button[data-e]')) b.addEventListener('click', (ev) => { ev.currentTarget.blur(); if (!document.body.classList.contains('edit-controls')) sendEmote(Number(b.dataset.e)); });
 $('btn-spec').addEventListener('click', nextSpec);
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);

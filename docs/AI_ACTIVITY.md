@@ -504,3 +504,11 @@ User asked: Team Deathmatch as a main multiplayer button, dragons only red or bl
 Changed: menu button "Team Deathmatch" next to Play Online (`btn-tdm`, sends `{ t: 'hotpot', mode: 'teams' }`). Server: a second public room `TEAMDM` (teams on, bots fill to 8; when a player joins, a bot leaves the bigger team). All team modes: a dragon takes its team colour (`addDragon` sets `d.color`, `net.js` uses the team colour over the roster colour, mines too), and the first team to `TEAM_GOAL` = 25 kills wins the round (`teamGoal` in `step`); the standing shows RED x/25 BLUE y/25.
 Testing done: tests for the colours, the 25-kill goal, the public team room (4 vs 4 with 2 players); browser: menu and a live Team Deathmatch on the local server, no errors.
 NOT tested: a real phone.
+
+## 2026-12-03: Session 41 (phone UI blocked the game)
+User reported: on phones the UI blocks the game.
+Measured (emulated phones 844x390, 667x375, 390x844): the top-left HUD, weapon pills and standing table covered about half of the left side; Music/SFX/Leave and the minimap crowded the top right; four emote buttons sat at the bottom centre.
+Changed (touch only, desktop untouched): `style.css` compact HUD (170 px, smaller level badge and bars, stats line hidden unless a BURNING/EMP/STORM flag), smaller weapon pills, standing 3 rows with no header, compact Music/SFX/Leave, zone/feed/standing re-placed for portrait; `main.js` touch HUD shows only the flags, `STANDING_ROWS` 3 on touch, emote click handler limited to `[data-e]`; `minimap.js` smaller touch minimap (R 38-48) tucked up; `touch.js` Chat toggle that opens the emote row and closes it after an emote.
+Bug found and fixed: on touch the emote buttons (z-index 4) sat under the stick touch zones (z-index 5), so they could not be tapped in game; now z-index 10.
+Testing done: before/after screenshots on the three emulated phones, Chat opens and closes after sending, no page errors; all suites pass (the Hard duel kill test in test-modules failed once on a random seed and passed on rerun, sim untouched).
+NOT tested: a real phone, notched phones (safe-area insets).
