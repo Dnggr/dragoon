@@ -1,4 +1,4 @@
-import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS } from './shared/sim.js';
+import { HEAD_SIDE, SEG_SIDE, PICKUP_SIDE, FRAG_SIDE, GUN_LEN, BULLET_R, VOLLEY_TICKS, WALL_LIP, MAX_SHIELD, MINE_R, WEAPONS, scaleOf, bulkOf, barrelsOf, autosOf, barrelAngle, POINT_TICKS, DROP_WARN, TICK_MS, CROWN_TICKS, ventPhase, hidden, inGrass, WALL_HP } from './shared/sim.js';
 import { DEFAULT_LOOK, fileOf } from './looks.js';
 import { updateFx, drawFx, setFocus, shakeOffset, flashAt, setFxQuality } from './effects.js';
 import { ZONES, EMBLEM, mapOf } from './shared/map.js';
@@ -326,7 +326,7 @@ function wallShadow(ctx, x, y, w, h, lip) {
   ctx.fillRect(x + lip * 0.4, y + lip * 0.4, w + lip * 0.8, h + lip * 1.4);
 }
 
-function wallBlock(ctx, wall, x, y, w, h, size, lip, th, tex) {
+function wallBlock(ctx, wall, x, y, w, h, size, lip, th, tex, dmg = 0) {
   ctx.fillStyle = th.lip;
   ctx.fillRect(x, y + h, w, lip);
   ctx.fillStyle = th.lipHi;
@@ -347,6 +347,86 @@ function wallBlock(ctx, wall, x, y, w, h, size, lip, th, tex) {
   ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.4)';
   ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.stroke();
+  if (dmg > 0) {
+    ctx.strokeStyle = `rgba(0,0,0,${0.35 + dmg * 0.45})`;
+    ctx.lineWidth = Math.max(1, size * 0.06);
+    ctx.beginPath();
+    const n = Math.ceil(dmg * 6), long = wall.w >= wall.h, len = long ? wall.w : wall.h;
+    for (let j = 0; j < n; j++) {
+      const u = hash(wall.i * 13 + j) * len, cx = long ? x + u * size : x + w / 2, cy = long ? y + h / 2 : y + u * size;
+      ctx.moveTo(cx - size * 0.5, cy - size * 0.6); ctx.lineTo(cx + size * 0.1, cy); ctx.lineTo(cx - size * 0.2, cy + size * 0.5); ctx.lineTo(cx + size * 0.4, cy + size * 0.9);
+    }
+    ctx.stroke();
+  }
+}
+
+const grassArt = new Map();
+function grassSprite(t) {
+  if (!grassArt.has(t)) {
+    const c = document.createElement('canvas'), N = 256, g = c.getContext('2d');
+    c.width = c.height = N;
+    const grad = g.createRadialGradient(N / 2, N / 2, N * 0.3, N / 2, N / 2, N / 2);
+    grad.addColorStop(0, 'rgba(20,60,15,0.85)');
+    grad.addColorStop(1, 'rgba(20,60,15,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 700; i++) {
+      const a = hash(i * 3 + 1) * Math.PI * 2, r = Math.sqrt(hash(i * 3 + 2)) * N * 0.46, x = N / 2 + Math.cos(a) * r, y = N / 2 + Math.sin(a) * r, l = 6 + hash(i * 3 + 3) * 14, tilt = (hash(i * 7) - 0.5) * 1.2;
+      g.strokeStyle = `hsl(${95 + hash(i * 5) * 35}, ${45 + hash(i * 11) * 25}%, ${18 + hash(i * 13) * 22}%)`;
+      g.lineWidth = 2 + hash(i * 17) * 2;
+      g.beginPath(); g.moveTo(x, y + l / 2); g.quadraticCurveTo(x + tilt * l * 0.3, y, x + tilt * l, y - l / 2); g.stroke();
+    }
+    grassArt.set(t, c);
+  }
+  return grassArt.get(t);
+}
+
+function drawHazards(ctx, state, sx, sy, size, now, seen) {
+  if (!state.map) return;
+  const m = mapOf(state.map);
+  for (const p of m.ice) {
+    if (!seen(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2)) continue;
+    const x = sx(p.x), y = sy(p.y), r = p.r * size, g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+    g.addColorStop(0, 'rgba(235,250,255,0.42)');
+    g.addColorStop(1, 'rgba(170,220,255,0.14)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    for (let j = -1; j <= 1; j++) { ctx.moveTo(x - r * 0.4 + j * r * 0.25, y + r * 0.2 + j * r * 0.1); ctx.lineTo(x + r * 0.1 + j * r * 0.25, y - r * 0.3 + j * r * 0.1); }
+    ctx.stroke();
+  }
+  m.vents.forEach((v, i) => {
+    if (!seen(v.x - v.r, v.y - v.r, v.r * 2, v.r * 2)) return;
+    const x = sx(v.x), y = sy(v.y), r = v.r * size, ph = ventPhase(state.tick, i);
+    ctx.fillStyle = 'rgba(15,6,3,0.75)';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.fill();
+    if (ph === 2) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(255,240,150,0.95)');
+      g.addColorStop(0.5, 'rgba(255,120,20,0.8)');
+      g.addColorStop(1, 'rgba(255,60,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r * (1 + 0.06 * Math.sin(now / 40)), 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    } else {
+      ctx.strokeStyle = ph === 1 ? `rgba(255,110,30,${0.55 + 0.45 * Math.sin(now / 70)})` : 'rgba(255,90,20,0.35)';
+      ctx.lineWidth = ph === 1 ? 4 : 2;
+      ctx.setLineDash(ph === 1 ? [] : [size * 0.4, size * 0.3]);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      if (ph === 1) { ctx.fillStyle = 'rgba(255,90,0,0.18)'; ctx.fill(); }
+    }
+  });
+  for (const p of m.grass) {
+    if (!seen(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2)) continue;
+    const r = p.r * size * 1.12;
+    ctx.drawImage(grassSprite('g'), sx(p.x) - r, sy(p.y) - r, r * 2, r * 2);
+  }
 }
 
 function embers(ctx, W, H, size, camX, camY, now) {
@@ -621,7 +701,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   const wt = quality > 0 && bakedTile(tname, 'wall', th.top, 0.55), pil = th.pools && mapArt(tname, 'pillar');
   for (const w of seen) {
     if (pil && w.w === w.h) sprite(ctx, pil, sx(w.x + w.w / 2), sy(w.y + w.h / 2), w.w * PILLAR_K * size, w.w * PILLAR_K * size, 0);
-    else wallBlock(ctx, w, sx(w.x), sy(w.y), w.w * size, w.h * size, size, lip, th, wt);
+    else wallBlock(ctx, w, sx(w.x), sy(w.y), w.w * size, w.h * size, size, lip, th, wt, w.b && state.wallHp?.[w.i] !== undefined ? 1 - state.wallHp[w.i] / WALL_HP : 0);
   }
   updateFx(state, alpha, now);
   drawFx(ctx, sx, sy, size, 'under');
@@ -629,6 +709,8 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   drawPoint(ctx, state, sx, sy, size, now);
   drawDrop(ctx, state.drop, sx, sy, size, now);
   drawLair(ctx, state.boss, sx, sy, size, now, meId);
+  drawHazards(ctx, state, sx, sy, size, now, onScreen);
+  const eye = me?.alive ? me.body[0] : cam, unseen = (d) => d !== me && hidden(state, d, eye.x, eye.y);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -727,6 +809,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
     ctx.beginPath(); ctx.arc(x, y, size * 1.15 * scaleOf(wanted), 0, Math.PI * 2); ctx.stroke();
   }
   for (const d of Object.values(state.dragons)) {
+    if (unseen(d)) continue;
     const k = scaleOf(d);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     d.body.forEach((seg, i) => {
@@ -736,7 +819,9 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   }
   ctx.strokeStyle = 'rgba(0,0,0,0.4)';
   for (const d of Object.values(state.dragons)) {
+    if (unseen(d)) continue;
     const k = scaleOf(d);
+    ctx.globalAlpha = d === me && me.alive && inGrass(state, me.body[0].x, me.body[0].y) ? 0.6 : 1;
     const pts = d.body.map(pos);
     const look = d.look || DEFAULT_LOOK;
     for (let i = pts.length - 1; i >= 0; i--) {
@@ -841,6 +926,7 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
       ctx.drawImage(icons.bot, hx - ctx.measureText(d.name).width / 2 - is - 3, ny - is / 2, is, is);
     }
   }
+  ctx.globalAlpha = 1;
 
   for (const b of state.bullets) {
     const x = sx(b.px + (b.x - b.px) * alpha), y = sy(b.py + (b.y - b.py) * alpha);

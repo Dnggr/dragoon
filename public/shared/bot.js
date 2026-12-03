@@ -1,4 +1,5 @@
-import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext, truce, locked } from './sim.js';
+import { WEAPONS, BULLET_R, TICK_MS, SPEED, HEAD_WALL_R, HEAD_R, SEG_R, BREATH_RANGE, EMP_RADIUS, hitsWall, scaleOf, inZone, inNext, truce, locked, hidden, ventPhase } from './sim.js';
+import { mapOf } from './map.js';
 
 export const LEVELS = {
   easy:   { goal: false, think: 10, err: 0.5,  look: 3, sight: 14, grab: 12, burst: 0.5, lead: false, avoid: false, smart: false, parts: false, armor: 0, armorRange: 0, repairAt: 0.4 },
@@ -53,7 +54,7 @@ function lineClear(s, h, t) {
 function nearestFoe(s, id, h, max = Infinity) {
   let best, bd = max;
   for (const [oid, o] of Object.entries(s.dragons)) {
-    if (!o.alive || oid === id || truce(s, o, s.dragons[id])) continue;
+    if (!o.alive || oid === id || truce(s, o, s.dragons[id]) || hidden(s, o, h.x, h.y)) continue;
     const dd = dist(h.x, h.y, o.body[0].x, o.body[0].y);
     if (dd < bd) { bd = dd; best = o; }
   }
@@ -67,7 +68,7 @@ function pickFoe(s, id, d, h, cfg) {
   const mine = d.body.length, hunt = cfg.lead ? 45 : 30;
   let best, bs = Infinity;
   for (const [oid, o] of Object.entries(s.dragons)) {
-    if (!o.alive || oid === id || truce(s, o, d) || (o.boss && !brave(s, d, cfg))) continue;
+    if (!o.alive || oid === id || truce(s, o, d) || (o.boss && !brave(s, d, cfg)) || hidden(s, o, h.x, h.y)) continue;
     const oh = o.body[0], dd = dist(h.x, h.y, oh.x, oh.y), wanted = s.bounty === oid;
     if (dd > (wanted ? hunt : o.boss ? 130 : cfg.sight)) continue;
     const weak = o.boss ? 0 : 1 - oh.hp / oh.max, small = o.boss ? 0 : Math.max(0, mine - o.body.length) / Math.max(mine, 1);
@@ -185,6 +186,8 @@ export function botInput(s, id, bot) {
   }
   const b = s.boss, shy = b?.live && !brave(s, d, cfg) && dist(h.x, h.y, b.x, b.y) < b.r + 6;
   if (shy) want = Math.atan2(h.y - b.y, h.x - b.x);
+  const vent = s.map && mapOf(s.map).vents.find((v, i) => ventPhase(s.tick + 10, i) > 0 && dist(h.x, h.y, v.x, v.y) < v.r + 3);
+  if (vent) want = Math.atan2(h.y - vent.y, h.x - vent.x);
   const angle = freeHeading(s, d, locked(s, d) ? want : toSafety(s, h) ?? want, cfg);
   bot.wander = angle;
   bot.out = { angle, aim, aimX, aimY, fire, cast, skill: wantsSkill(s, d, cfg, near) };

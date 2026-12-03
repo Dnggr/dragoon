@@ -14,20 +14,22 @@ const mirror = ([x, y, w, h]) => {
 const unique = (list) => [...new Map(list.map((r) => [r.join(), r])).values()];
 const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-function build(id, name, big, gx, gy, decals) {
+const spots = (list) => unique(list.map(([x, y, r]) => [x * S, y * S, r]).flatMap(([x, y, r]) => [[x, y, r], [W * S - x, y, r], [x, H * S - y, r], [W * S - x, H * S - y, r]])).map(([x, y, r]) => ({ x, y, r }));
+
+function build(id, name, big, gx, gy, decals, hz = {}, breakable = false) {
   const pillars = [];
   for (const x of gx) for (const y of gy) {
     const p = [x, y, 3, 3];
     if (!big.some((b) => touches(p, b, 6))) pillars.push(p);
   }
-  const walls = unique([...big, ...pillars].map(grow).flatMap(mirror)).map(([x, y, w, h]) => ({ x, y, w, h }));
+  const walls = unique([...big, ...pillars].map(grow).flatMap(mirror)).map(([x, y, w, h], i) => ({ x, y, w, h, i, ...(breakable && w !== h ? { b: true } : {}) }));
   const props = [];
   for (let i = 0; props.length < decals && i < decals * 10; i++) {
     const x = 4 + hash(i * 3 + id.length) * (W * S - 8), y = 4 + hash(i * 3 + 1 + id.length) * (H * S - 8), s = 3 + hash(i * 3 + 2) * 5;
     if (walls.some((w) => x > w.x - s && x < w.x + w.w + s && y > w.y - s && y < w.y + w.h + s + LIP)) continue;
     props.push({ x, y, s, k: i % 2, a: hash(i + 7) * Math.PI * 2 });
   }
-  return { id, name, w: W * S, h: H * S, walls, props };
+  return { id, name, w: W * S, h: H * S, walls, props, vents: spots(hz.vents ?? []), ice: spots(hz.ice ?? []), grass: spots(hz.grass ?? []) };
 }
 
 export const MAPS = [
@@ -38,17 +40,17 @@ export const MAPS = [
   build('volcano', 'Volcano Caldera', [
     [84, 52, 10, 4], [76, 58, 4, 12], [20, 20, 30, 4], [50, 24, 4, 16], [14, 48, 24, 4],
     [62, 6, 4, 14], [36, 60, 4, 14], [66, 36, 14, 4],
-  ], [12, 30, 48, 70, 88], [12, 34, 66], 70),
+  ], [12, 30, 48, 70, 88], [12, 34, 66], 70, { vents: [[50, 46, 5], [26, 62, 5], [72, 22, 5], [92, 62, 5]] }),
   build('ice', 'Frozen Lake', [
     [30, 30, 36, 4], [12, 54, 4, 14], [78, 14, 22, 4],
-  ], [14, 30, 46, 62, 78, 92], [14, 44, 62], 70),
+  ], [14, 30, 46, 62, 78, 92], [14, 44, 62], 70, { ice: [[44, 54, 16], [22, 24, 12], [86, 40, 13]] }),
   build('ruins', 'Sunken Temple', [
     [70, 50, 18, 4], [70, 54, 4, 10], [20, 20, 24, 4], [20, 24, 4, 20], [44, 40, 24, 4],
     [8, 62, 20, 4], [56, 10, 4, 16], [88, 10, 4, 18],
-  ], [30, 38, 46, 60, 76], [32, 56, 66], 70),
+  ], [30, 38, 46, 60, 76], [32, 56, 66], 70, {}, true),
   build('jungle', 'Overgrown Jungle', [
     [18, 30, 18, 4], [36, 16, 4, 18], [52, 40, 20, 4], [60, 58, 4, 14], [84, 24, 4, 14], [8, 58, 22, 4],
-  ], [12, 26, 44, 66, 78, 94], [10, 22, 48, 68], 90),
+  ], [12, 26, 44, 66, 78, 94], [10, 22, 48, 68], 90, { grass: [[30, 44, 11], [58, 26, 10], [86, 56, 10], [16, 14, 8], [74, 72, 9]] }),
 ];
 
 export const mapOf = (id) => MAPS.find((m) => m.id === id) ?? MAPS[0];

@@ -135,6 +135,18 @@ const HANDLERS = {
     add({ kind: 'img', img: 'flash', x: e.x, y: e.y, life: 0.08, s0: e.small ? 0.4 : e.big ? 1.3 : 0.8, s1: e.small ? 0.6 : e.big ? 1.8 : 1.1, a: 1, add: true, rot: e.a + Math.PI / 2, off: -0.35 });
     spray(e.small ? 1 : e.big ? 6 : 2, e.x, e.y, e.a, 0.35, 4, 9, 0.18, '#ffd27a', 'spark', 0.07);
   },
+  erupt(e) {
+    kick(0.3 * near(e.x, e.y, 25));
+    glow(e.x, e.y, e.r * 0.6, e.r * 1.6, 0.8, '#ff7a1a');
+    spray(26, e.x, e.y, 0, Math.PI, 3, 10, 1.2, '#ffb35e', 'ember', 0.12);
+    for (let i = 0; i < 3; i++) puff('smoke', e.x, e.y, 1.5, 4, 1.4, 0.5, 1.6);
+  },
+  wallbreak(e) {
+    kick(0.45 * near(e.x, e.y, 30));
+    for (let i = 0; i < 6; i++) puff('smoke', e.x + rand(-e.w / 2, e.w / 2), e.y + rand(-e.h / 2, e.h / 2), 1, 3, 1.2, 0.6, 1.6);
+    spray(30, e.x, e.y, 0, Math.PI, 3, 12, 1.2, '#b9a27a', 'chunk', 0.35);
+    popup(e.x, e.y - 1.5, 'WALL DOWN', '#e8b04a', 0.8, 1.3, -1.2);
+  },
   wall(e) {
     const back = e.a + Math.PI, c = e.edge ? '#ff6b5e' : '#ffd27a';
     add({ kind: 'img', img: 'burst', x: e.x, y: e.y, life: 0.14, s0: 0.3, s1: 1.0, a: 0.9, add: true, rot: rand(0, 6.3) });
@@ -242,6 +254,8 @@ const SFX = {
   death: (e) => sfx('death', near(e.x, e.y, 55)),
   land: (e) => sfx('boom', Math.max(0.4, near(e.x, e.y, 60))),
   nova: (e) => sfx('boom', near(e.x, e.y, 30) * 0.6),
+  erupt: (e) => sfx('boom', near(e.x, e.y, 25) * 0.5),
+  wallbreak: (e) => sfx('boom', near(e.x, e.y, 40)),
   bossdown: () => sfx('death'),
   pickup: (e) => sfx(e.orb ? 'orb' : 'pickup', near(e.x, e.y, 6)),
   level: (e) => sfx('level', near(e.x, e.y, 3)),

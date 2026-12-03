@@ -1,4 +1,5 @@
 import { ZONES } from './shared/map.js';
+import { hidden } from './shared/sim.js';
 import { TOUCH } from './touch.js';
 
 const PX = 2;
@@ -145,7 +146,8 @@ function geom(W, H) {
 }
 
 function paint(ctx, W, H, state, me, head, view) {
-  if (layerKey !== `${state.w}x${state.h}${state.map}`) { layer = buildLayer(state); layerKey = `${state.w}x${state.h}${state.map}`; }
+  const lk = `${state.w}x${state.h}${state.map}${state.walls.length}`;
+  if (layerKey !== lk) { layer = buildLayer(state); layerKey = lk; }
   const { R, cx, cy } = geom(W, H);
   const c = me?.alive ? head : { x: view.x + view.w / 2, y: view.y + view.h / 2 }, k = R / RANGE;
   const mx = (wx) => cx + (wx - c.x) * k, my = (wy) => cy + (wy - c.y) * k;
@@ -200,7 +202,7 @@ function paint(ctx, W, H, state, me, head, view) {
   ctx.strokeStyle = 'rgba(255,255,255,0.3)';
   ctx.strokeRect(mx(view.x), my(view.y), view.w * k, view.h * k);
   for (const d of Object.values(state.dragons)) {
-    if (d === me || d.boss || !d.alive || !d.body.length) continue;
+    if (d === me || d.boss || !d.alive || !d.body.length || (me?.alive && hidden(state, d, me.body[0].x, me.body[0].y))) continue;
     const h = d.body[0];
     if (off(h.x, h.y)) continue;
     ctx.fillStyle = d.color;

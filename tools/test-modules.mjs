@@ -1,4 +1,4 @@
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP } from '../public/shared/sim.js';
 import { MAP, MAPS } from '../public/shared/map.js';
 import { encode, decode } from '../public/shared/snap.js';
 import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
@@ -1320,6 +1320,48 @@ function duel(l1, l2, n = 60) {
   const far = Math.hypot(back.body[0].x - s.boss.x, back.body[0].y - s.boss.y);
   step(s, {});
   ok(!s.boss.in.includes('a') && Math.abs(Math.hypot(back.body[0].x - s.boss.x, back.body[0].y - s.boss.y) - far) < 1, 'a respawned dragon is not locked in or pulled into the lair');
+}
+
+{
+  const put = (d, x, y, a = 0) => d.body.forEach((seg, i) => { seg.x = x - Math.cos(a) * i * 0.8; seg.y = y - Math.sin(a) * i * 0.8; seg.px = seg.x; seg.py = seg.y; });
+  const vol = MAPS.find((m) => m.id === 'volcano'), s = createState(vol.w, vol.h, vol.walls, vol.id), v = vol.vents[0];
+  const a = addDragon(s, 'a', 'A', '#f00');
+  while (ventPhase(s.tick + 1, 0) !== 2) s.tick++;
+  put(a, v.x, v.y);
+  a.target = a.angle = 0;
+  const hp = a.body[0].hp;
+  step(s, {});
+  ok(s.events.some((e) => e.t === 'erupt') && a.body[0].hp < hp, 'an erupting lava vent burns dragons on it');
+  ok([...Array(400).keys()].some((t) => ventPhase(t, 0) === 1), 'vents glow a warning before they erupt');
+
+  const ice = MAPS.find((m) => m.id === 'ice'), si = createState(ice.w, ice.h, ice.walls, ice.id), p = ice.ice[0];
+  const b = addDragon(si, 'b', 'B', '#0f0');
+  put(b, p.x, p.y, 0);
+  b.angle = b.target = 0;
+  for (let i = 0; i < 5; i++) step(si, { b: { angle: 0 } });
+  const vx0 = b.vx;
+  for (let i = 0; i < 3; i++) step(si, { b: { angle: Math.PI / 2 } });
+  ok(b.vx > vx0 * 0.6, 'on glare ice a dragon keeps sliding the old way after turning');
+
+  const jun = MAPS.find((m) => m.id === 'jungle'), sj = createState(jun.w, jun.h, jun.walls, jun.id), g = jun.grass[0];
+  const c = addDragon(sj, 'c', 'C', '#00f');
+  put(c, g.x, g.y);
+  ok(hidden(sj, c, g.x + 20, g.y) && !hidden(sj, c, g.x + 4, g.y), 'a dragon in tall grass is hidden from far away, not up close');
+  c.fire = true;
+  ok(!hidden(sj, c, g.x + 20, g.y), 'firing gives away a dragon in the grass');
+
+  const ru = MAPS.find((m) => m.id === 'ruins'), sr = createState(ru.w, ru.h, ru.walls, ru.id), w = ru.walls.find((x) => x.b && x.w > x.h);
+  const n = sr.walls.length;
+  for (let i = 0; i < Math.ceil(WALL_HP / 10) + 1 && sr.walls.length === n; i++) {
+    sr.bullets.push({ x: w.x + w.w / 2, y: w.y - 0.6, px: w.x + w.w / 2, py: w.y - 1, vx: 0, vy: 0.5, r: 0.15, owner: 'x', kind: 'missile', ttl: 5, life: 5, dmg: 10 });
+    step(sr, {});
+  }
+  ok(sr.walls.length === n - 1 && sr.broken.includes(w.i) && !hitsWall(sr, w.x + w.w / 2, w.y + w.h / 2, 0.1), 'enough hits break a temple wall and it stops blocking');
+  ok(decode(encode(sr, { adds: [], gone: [], events: [], score: null })).broken.includes(w.i), 'snapshots carry the broken walls');
+  addDragon(sr, 'd', 'D', '#fff');
+  startZone(sr);
+  newRound(sr);
+  ok(sr.broken.length === 0 && sr.walls === MAPS.find((m) => m.id === sr.map).walls, 'a new round restores the walls');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

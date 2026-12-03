@@ -1,4 +1,4 @@
-import { pickMap } from './map.js';
+import { pickMap, mapOf } from './map.js';
 
 export const TICK_MS = 50;
 const DT = TICK_MS / 1000;
@@ -209,7 +209,7 @@ function pushOut(s, seg, r) {
 }
 
 export function createState(w = 80, h = 60, walls = [], map = null) {
-  return { tick: 0, w, h, walls, map, stats: {}, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, bounty: null, drop: null, boss: null, events: [] };
+  return { tick: 0, w, h, walls, map, stats: {}, broken: [], wallHp: {}, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, bounty: null, drop: null, boss: null, events: [] };
 }
 
 export function addDragon(s, id, name, color, look) {
@@ -245,6 +245,15 @@ export const safeInLair = (s, x, y) => !!s.boss?.live && dist(x, y, s.boss.x, s.
 const inLair = (s, d) => !!s.boss?.live && !d.boss && d.alive && d.body.length > 0 && dist(d.body[0].x, d.body[0].y, s.boss.x, s.boss.y) < s.boss.r;
 export const truce = (s, a, b) => !!a && !!b && a !== b && !a.boss && !b.boss && (inLair(s, a) || inLair(s, b));
 let world = null;
+export const WALL_HP = 240;
+const VENT_PERIOD = secs(9);
+export const VENT_WARN = secs(2);
+const VENT_BURN = secs(1.5);
+const VENT_STAGGER = 37;
+const VENT_DPS = 30;
+export const GRASS_SEE = 7;
+const ICE_GRIP = 0.06;
+const ICE_BOOST = 1.15;
 export const EMOTES = 4;
 const EMOTE_GAP = secs(1.5);
 const TAUNT_CHANCE = 0.3;
@@ -380,6 +389,7 @@ export function step(s, inputs = {}) {
   world = s;
   tickZone(s);
   tickBoss(s);
+  tickVents(s);
   const alive = Object.values(s.dragons).filter((d) => d.alive);
   Object.entries(s.dragons).forEach(([id, d]) => {
     if (!d.alive) return;
@@ -428,10 +438,43 @@ function moveBullets(s) {
     b.y += b.vy;
     const hit = hitDragon(s, b);
     if (hit) { strike(s, b, hit); return false; }
-    if (hitsWall(s, b.x, b.y, b.r)) { impact(s, b); return false; }
+    if (hitsWall(s, b.x, b.y, b.r)) { chip(s, b); impact(s, b); return false; }
     if (--b.ttl > 0) return true;
     s.events.push({ t: b.kind === 'missile' ? 'boom' : 'fizzle', x: b.x, y: b.y, c: s.dragons[b.owner]?.color });
     return false;
+  });
+}
+
+function chip(s, b) {
+  const w = s.walls.find((w) => w.b && dist(b.x, b.y, Math.min(Math.max(b.x, w.x), w.x + w.w), Math.min(Math.max(b.y, w.y), w.y + w.h + WALL_LIP)) < b.r + 0.05);
+  if (!w) return;
+  const hp = (s.wallHp[w.i] ?? WALL_HP) - b.dmg;
+  s.wallHp[w.i] = hp;
+  if (hp > 0) return;
+  s.walls = s.walls.filter((x) => x !== w);
+  s.broken.push(w.i);
+  delete s.wallHp[w.i];
+  s.events.push({ t: 'wallbreak', x: w.x + w.w / 2, y: w.y + w.h / 2, w: w.w, h: w.h });
+}
+
+export const ventPhase = (tick, i) => {
+  const t = (tick + i * VENT_STAGGER) % VENT_PERIOD;
+  return t < VENT_PERIOD - VENT_WARN - VENT_BURN ? 0 : t < VENT_PERIOD - VENT_BURN ? 1 : 2;
+};
+export const inGrass = (s, x, y) => !!s.map && mapOf(s.map).grass.some((g) => dist(x, y, g.x, g.y) < g.r);
+export const hidden = (s, d, x, y) => !d.boss && !d.fire && d.alive && d.body.length > 0 && dist(d.body[0].x, d.body[0].y, x, y) > GRASS_SEE && inGrass(s, d.body[0].x, d.body[0].y);
+const onIce = (s, x, y) => !!s.map && mapOf(s.map).ice.some((p) => dist(x, y, p.x, p.y) < p.r);
+
+function tickVents(s) {
+  if (!s.map) return;
+  mapOf(s.map).vents.forEach((v, i) => {
+    const ph = ventPhase(s.tick, i);
+    if (ph === 2 && ventPhase(s.tick - 1, i) !== 2) s.events.push({ t: 'erupt', x: v.x, y: v.y, r: v.r });
+    if (ph !== 2) return;
+    for (const d of Object.values(s.dragons)) {
+      if (!d.alive || d.boss) continue;
+      for (const seg of d.body) if (dist(seg.x, seg.y, v.x, v.y) < v.r) hurt(d, seg, VENT_DPS * DT, undefined, 'lava');
+    }
   });
 }
 
@@ -659,7 +702,7 @@ export const ranking = (s) => Object.values(s.dragons)
 
 export function newRound(s) {
   const old = Object.values(s.dragons);
-  if (s.map) { const m = pickMap(s.map); Object.assign(s, { map: m.id, walls: m.walls }); }
+  if (s.map) { const m = pickMap(s.map); Object.assign(s, { map: m.id, walls: m.walls, broken: [], wallHp: {} }); }
   Object.assign(s, { dragons: {}, pickups: [], bullets: [], mines: [], score: {}, bounty: null, drop: null, boss: null, stats: {}, round: (s.round ?? 1) + 1 });
   startZone(s);
   if (s.point) startObjective(s);
@@ -860,8 +903,11 @@ function moveDragon(s, d) {
   const max = turnRate(d) * DT;
   d.angle += Math.max(-max, Math.min(max, angleDiff(d.angle, d.target)));
   const head = d.body[0], v = SPEED * DT * (d.speed ?? 1) * (d.boost > 0 ? BOOST_MULT : d.grind && !d.boss ? GRIND_SLOW : 1);
-  head.x += Math.cos(d.angle) * v;
-  head.y += Math.sin(d.angle) * v;
+  const fx = Math.cos(d.angle) * v, fy = Math.sin(d.angle) * v, slip = !d.boss && onIce(s, head.x, head.y);
+  d.vx = slip ? (d.vx ?? fx) + (fx * ICE_BOOST - (d.vx ?? fx)) * ICE_GRIP : fx;
+  d.vy = slip ? (d.vy ?? fy) + (fy * ICE_BOOST - (d.vy ?? fy)) * ICE_GRIP : fy;
+  head.x += d.vx;
+  head.y += d.vy;
   if (locked(s, d)) keepIn(s.boss, head, HEAD_R * 1.5);
   d.grind = pushOut(s, head, HEAD_WALL_R * scaleOf(d)) > 0.01;
   if (d.grind && !d.boss) {
