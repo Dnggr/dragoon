@@ -1,4 +1,4 @@
-import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS, CROWN_TICKS, safeInLair, wyrmOf, setTeams, TEAMS, teamKills } from './shared/sim.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS, CROWN_TICKS, safeInLair, wyrmOf, setTeams, TEAMS, teamKills, TEAM_GOAL } from './shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
 import { pickMap, mapOf } from './shared/map.js';
 import { topUp } from './shared/loot.js';
@@ -332,7 +332,7 @@ function standing() {
   const el = $('standing'), top = rows.slice(0, STANDING_ROWS), mine = rows.find((r) => r.id === ME);
   el.hidden = rows.length < 2;
   const tk = state.teams && teamKills(state), head = tk ? [Object.assign(document.createElement('div'), { className: 'teams' })] : [];
-  if (tk) head[0].append(...TEAMS.map((t, i) => Object.assign(document.createElement('span'), { textContent: `${t.name} ${tk[i]}`, style: `color:${t.color}` })));
+  if (tk) head[0].append(...TEAMS.map((t, i) => Object.assign(document.createElement('span'), { textContent: `${t.name} ${tk[i]}/${TEAM_GOAL}`, style: `color:${t.color}` })));
   el.replaceChildren(...head, ...(!mine || top.includes(mine) ? top : [...top.slice(0, STANDING_ROWS - 1), mine]).map((r) => {
     const row = document.createElement('div');
     const label = Object.assign(document.createElement('span'), { textContent: `${rows.indexOf(r) + 1}. ${r.d.name}`, style: `color:${r.d.team !== undefined ? TEAMS[r.d.team].color : r.d.color}` });
@@ -555,12 +555,13 @@ function sendInput(force = true, now = performance.now()) {
 
 const code = () => $('join-code').value.trim().toUpperCase();
 const joinReady = () => { $('btn-join').disabled = !WS_URL || code().length !== 6; };
-$('btn-hotpot').disabled = $('btn-create').disabled = $('join-code').disabled = !WS_URL;
+$('btn-hotpot').disabled = $('btn-tdm').disabled = $('btn-create').disabled = $('join-code').disabled = !WS_URL;
 $('btn-hotpot').title = $('btn-create').title = $('btn-join').title = WS_URL ? '' : 'No server address: set SERVER_URL in public/config.js';
 $('join-code').addEventListener('input', () => { $('join-code').value = code(); joinReady(); });
 $('join-code').value = (new URLSearchParams(location.search).get('room') ?? '').slice(0, 6).toUpperCase();
 joinReady();
 $('btn-hotpot').addEventListener('click', () => openRoom({ t: 'hotpot', ...profile() }));
+$('btn-tdm').addEventListener('click', () => openRoom({ t: 'hotpot', mode: 'teams', ...profile() }));
 $('btn-create').addEventListener('click', () => openRoom({ t: 'create', ...profile() }));
 $('btn-join').addEventListener('click', () => openRoom({ t: 'join', room: code(), ...profile() }));
 $('btn-start').addEventListener('click', () => conn?.send({ t: 'start', mode: $('lobby-mode').value }));
@@ -582,7 +583,7 @@ function goFullscreen() {
 }
 attachTouch($('game'), input);
 applyControls(settings);
-for (const id of ['btn-practice', 'btn-hotpot', 'btn-create', 'btn-join']) $(id).addEventListener('click', () => { goFullscreen(); initSound(settings.sound); });
+for (const id of ['btn-practice', 'btn-hotpot', 'btn-tdm', 'btn-create', 'btn-join']) $(id).addEventListener('click', () => { goFullscreen(); initSound(settings.sound); });
 const muteLabel = () => {
   $('btn-mute').textContent = 'SFX';
   $('btn-mute').classList.toggle('off', !settings.sound);

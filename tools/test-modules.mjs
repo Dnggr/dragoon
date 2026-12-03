@@ -1,4 +1,4 @@
-import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP, WYRMS, todayWyrm, CHILL_TICKS, setTeams } from '../public/shared/sim.js';
+import { createState, addDragon, step, statsOf, barrelsOf, autosOf, barrelAngle, KILL_CREDIT, hasCore, powered, hitDragon, hitK, nimbleOf, spread, SHIELD_DELAY, MAX_GUNS, MAX_AUTO, AUTO_TICKS, WEAPONS, PLATE_HP, SEG_HP, HEAD_HP, CORE_HP, BOOST_TICKS, BOOST_CD, BOOST_MULT, SKILLS, SKILL_CD, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, MINE_TTL, MAX_MINES, BUMP_DPS, SPEED, TICK_MS, AIM_TURN, SPREAD, NIMBLE_LEN, capOf, startZone, startObjective, inZone, inNext, zoneFrac, spawnPickup, hitsWall, ZONE_PHASES, POINT_R, POINT_TICKS, MULTI_TICKS, DROP_WARN, CROWN_TICKS, BOSS_ID, BOSS_PHASE, BOSS_WARN, truce, newRound, ventPhase, hidden, WALL_HP, WYRMS, todayWyrm, CHILL_TICKS, setTeams, TEAM_GOAL, TEAMS } from '../public/shared/sim.js';
 import { MAP, MAPS } from '../public/shared/map.js';
 import { encode, decode } from '../public/shared/snap.js';
 import { LEVELS, newBot, botInput } from '../public/shared/bot.js';
@@ -1440,6 +1440,21 @@ function duel(l1, l2, n = 60) {
   const p = pt.p;
   step(s, {});
   ok(pt.p === p, 'an enemy on the point freezes it');
+}
+
+{
+  const s = createState(400, 400, []);
+  setTeams(s);
+  startZone(s);
+  const a = addDragon(s, 'a', 'A', '#123456'), b = addDragon(s, 'b', 'B', '#654321');
+  ok(a.color === TEAMS[a.team].color && b.color === TEAMS[b.team].color && a.color !== b.color, 'team mode paints dragons red or blue');
+  s.score.b = { kills: TEAM_GOAL - 1, deaths: 0 };
+  step(s, {});
+  ok(s.zone.stage !== 'over', 'one kill short of the goal the round goes on');
+  s.score.b.kills = TEAM_GOAL;
+  step(s, {});
+  const end = s.events.find((e) => e.t === 'round');
+  ok(end && end.team === b.team && s.zone.stage === 'over', `the first team to ${TEAM_GOAL} kills wins the round`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

@@ -498,3 +498,9 @@ Testing done: new tests for every hazard, Wyrm kinds, chill, fire trail, snapsho
 NOT tested: real phones on real ping, prediction during bumps (other dragons are not predicted, small corrections are expected).
 ponytail: only your own dragon's movement is predicted (no bullets, no other dragons, no bumps); a full rollback sim would be much bigger.
 ponytail: team crown time stays per player, the crown winner's team wins.
+
+## 2026-12-03: Session 40 (Team Deathmatch button, red and blue dragons)
+User asked: Team Deathmatch as a main multiplayer button, dragons only red or blue.
+Changed: menu button "Team Deathmatch" next to Play Online (`btn-tdm`, sends `{ t: 'hotpot', mode: 'teams' }`). Server: a second public room `TEAMDM` (teams on, bots fill to 8; when a player joins, a bot leaves the bigger team). All team modes: a dragon takes its team colour (`addDragon` sets `d.color`, `net.js` uses the team colour over the roster colour, mines too), and the first team to `TEAM_GOAL` = 25 kills wins the round (`teamGoal` in `step`); the standing shows RED x/25 BLUE y/25.
+Testing done: tests for the colours, the 25-kill goal, the public team room (4 vs 4 with 2 players); browser: menu and a live Team Deathmatch on the local server, no errors.
+NOT tested: a real phone.

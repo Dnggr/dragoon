@@ -306,3 +306,6 @@ body.edit-controls #emotes button { pointer-events: none; }
 #dead .spectate { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
 #dead .spectate button { flex: none; width: auto; min-width: 0; padding: 4px 12px; font-size: 13px; }
 #standing .teams { font-weight: 700; margin-bottom: 4px; }
+.cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.cta-row button.cta { min-width: min(260px, 80vw); }
+button.cta.tdm { background: linear-gradient(90deg, #e8453c 0%, #b72c25 48%, #2a6fd6 52%, #3d9bff 100%); box-shadow: 0 8px 26px rgba(61,155,255,0.35), inset 0 1px 0 rgba(255,255,255,0.35); }

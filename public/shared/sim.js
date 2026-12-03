@@ -71,6 +71,7 @@ export const CROWN_TICKS = secs(20);
 const CROWN_WARN = [secs(10), secs(15)];
 export const BOSS_ID = 'boss';
 export const TEAMS = [{ name: 'RED', color: '#ff4d4d' }, { name: 'BLUE', color: '#3d9bff' }];
+export const TEAM_GOAL = 25;
 const WYRM_LOOK = { skin: 'basilisk', gun: 'heavy3d', bullet: 'plasma', missile: 'hornet3d' };
 export const WYRMS = [
   { name: 'THE VOID WYRM', color: '#8b3dff', rgb: '160,80,255', hint: 'plasma novas and homing missiles' },
@@ -246,7 +247,7 @@ export function addDragon(s, id, name, color, look) {
     if (crowded) continue;
     if (s.boss) s.boss.in = s.boss.in.filter((i) => i !== id);
     const d = (s.dragons[id] = newDragon(id, name, color, look, angle, body));
-    if (s.teams) d.team = s.teamOf[id] ??= smallerTeam(s, id);
+    if (s.teams) { d.team = s.teamOf[id] ??= smallerTeam(s, id); d.color = TEAMS[d.team].color; }
     return d;
   }
 }
@@ -430,6 +431,7 @@ export function step(s, inputs = {}) {
   tickZone(s);
   tickBoss(s);
   tickVents(s);
+  teamGoal(s);
   const alive = Object.values(s.dragons).filter((d) => d.alive);
   Object.entries(s.dragons).forEach(([id, d]) => {
     if (!d.alive) return;
@@ -736,6 +738,14 @@ function tickCrown(s) {
   pt.p = t;
   if (CROWN_WARN.includes(t)) s.events.push({ t: 'crownwarn', id: d.id, k: d.name, c: d.color, s: Math.round((t * TICK_MS) / 1000) });
   if (t >= CROWN_TICKS) endRound(s, d.id, true);
+}
+
+function teamGoal(s) {
+  if (!s.teams || !s.zone || s.zone.stage === 'over') return;
+  const won = teamKills(s).findIndex((k) => k >= TEAM_GOAL);
+  if (won < 0) return;
+  const best = ranking(s).find((r) => r.d.team === won);
+  if (best) endRound(s, best.d.id, false);
 }
 
 export const teamKills = (s) => {

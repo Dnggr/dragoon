@@ -12,6 +12,7 @@ import { DEFAULT_LOOK } from '../public/looks.js';
 
 const MAX_PLAYERS = 4;
 const HOTPOT = 'HOTPOT';
+const TEAM_ROOM = 'TEAMDM';
 const HOTPOT_SIZE = 8;
 const COOP_BOTS_MAX = 9;
 const HOTPOT_MAX = 12;
@@ -127,9 +128,13 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
   function balanceBots(room) {
     const want = Math.max(0, HOTPOT_SIZE - room.clients.size);
     while (room.bots.length > want) {
-      const id = room.bots.pop().id;
-      delete room.state.dragons[id];
-      delete room.state.score[id];
+      const s = room.state, n = [0, 0];
+      for (const d of Object.values(s.dragons)) if (d.team !== undefined) n[d.team]++;
+      const big = n[1] > n[0] ? 1 : 0, i = s.teams ? Math.max(0, room.bots.findLastIndex((b) => s.dragons[b.id]?.team === big)) : room.bots.length - 1;
+      const id = room.bots.splice(i, 1)[0].id;
+      delete s.dragons[id];
+      delete s.score[id];
+      if (s.teamOf) delete s.teamOf[id];
     }
     while (room.bots.length < want) {
       const slot = [...BOT_NAMES.keys()].find((i) => !room.bots.some((b) => b.slot === i)), level = BOT_LEVEL[slot % 3];
@@ -170,14 +175,15 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
       enter(room, c);
     } else if (m.t === 'hotpot' && !c.room) {
       Object.assign(c, profile(m));
-      let room = rooms.get(HOTPOT);
+      const code = m.mode === 'teams' ? TEAM_ROOM : HOTPOT;
+      let room = rooms.get(code);
       if (!room) {
         if (rooms.size >= MAX_ROOMS) return send(c, { t: 'error', msg: 'The server is full, try again in a minute' });
-        room = { code: HOTPOT, host: null, clients: new Map(), state: null, hotpot: true, bots: [] };
-        rooms.set(HOTPOT, room);
-        startMatch(room, true);
+        room = { code, host: null, clients: new Map(), state: null, hotpot: true, bots: [] };
+        rooms.set(code, room);
+        startMatch(room, true, m.mode === 'teams' ? 'teams' : undefined);
       }
-      if (room.clients.size >= HOTPOT_MAX) return send(c, { t: 'error', msg: 'Hotpot is full, try again in a minute' });
+      if (room.clients.size >= HOTPOT_MAX) return send(c, { t: 'error', msg: `${code === HOTPOT ? 'Hotpot' : 'Team Deathmatch'} is full, try again in a minute` });
       enter(room, c);
     } else if (m.t === 'join' && !c.room) {
       const room = rooms.get(text(m.room, 6, '').toUpperCase());

@@ -220,6 +220,9 @@ Done when: at least 3 distinct builds are viable.
 - [ ] User playtest: kill cam length, emote button spot on phones, awards
 - [ ] Render deploy for online emotes, kill info, stats
 
+### Session 40: Team Deathmatch button
+- [x] Team Deathmatch main button, public team room, 25-kill goal, red/blue only
+
 ### Session 39: hazards, daily Wyrm, spectator, teams, prediction
 - [x] Map hazards: lava vents, glare ice, tall grass, breakable temple walls
 - [x] Daily Wyrm: Void / Frost / Fire

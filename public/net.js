@@ -1,4 +1,4 @@
-import { TICK_MS, BOSS_ID, wyrmOf } from './shared/sim.js';
+import { TICK_MS, BOSS_ID, wyrmOf, TEAMS } from './shared/sim.js';
 import { decode, unpackPickup } from './shared/snap.js';
 import { DEFAULT_LOOK } from './looks.js';
 import { MAP, mapOf } from './shared/map.js';
@@ -65,7 +65,8 @@ export function createBuffer(onEvents) {
   }
 
   function dragon(id, da, db, v) {
-    const who = roster[id] ?? (id === BOSS_ID ? wyrmOf(v) : { name: '?', color: '#8a93a6', look: DEFAULT_LOOK });
+    const base = roster[id] ?? (id === BOSS_ID ? wyrmOf(v) : { name: '?', color: '#8a93a6', look: DEFAULT_LOOK });
+    const who = da.team === undefined ? base : { ...base, color: TEAMS[da.team].color };
     if (!da.alive) return { ...da, name: who.name, color: who.color, look: who.look, equip: null };
     const jump = db?.alive && Math.hypot(db.body[0].x - da.body[0].x, db.body[0].y - da.body[0].y) > TELEPORT;
     const body = da.body.map((a, i) => { const b = !jump && db?.alive ? db.body[i] : null; return { ...a, x: b ? b.x : a.x, y: b ? b.y : a.y }; });
@@ -108,7 +109,7 @@ export function createBuffer(onEvents) {
           const y = byId?.get(x.id), n = b ? b.k - a.k : 0;
           return { ...x, px: x.x, py: x.y, x: y ? y.x : x.x + x.vx * n, y: y ? y.y : x.y + x.vy * n };
         }),
-        mines: a.mines.map((m) => ({ ...m, color: roster[m.owner]?.color ?? '#8a93a6' })),
+        mines: a.mines.map((m) => ({ ...m, color: a.teams && a.dragons[m.owner]?.team !== undefined ? TEAMS[a.dragons[m.owner].team].color : roster[m.owner]?.color ?? '#8a93a6' })),
       });
       return { state: view, alpha: u, last, now: rt + delay() };
     },

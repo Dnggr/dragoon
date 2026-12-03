@@ -174,6 +174,19 @@ ok(last(Q, 'joined') && last(Q, 'lobby'), 'the server still takes new rooms afte
 Q.ws.close(); P.ws.close();
 C.ws.close();
 
+{
+  const T1 = await open(), T2 = await open();
+  T1.send({ t: 'hotpot', mode: 'teams', name: 'Tia', color: '#00ff00' });
+  await wait(300);
+  T2.send({ t: 'hotpot', mode: 'teams', name: 'Tom', color: '#ff00ff' });
+  await wait(400);
+  const r = srv.rooms.get('TEAMDM'), ds = Object.values(r.state.dragons), n = [0, 1].map((t) => ds.filter((d) => d.team === t).length);
+  ok(last(T1, 'joined')?.room === 'TEAMDM' && r.state.teams && r !== pot(), 'Team Deathmatch is its own public room with teams on');
+  ok(ds.length === 8 && n[0] === 4 && n[1] === 4, `Team Deathmatch keeps 8 dragons, 4 vs 4 (${n.join(' vs ')})`);
+  ok(ds.every((d) => d.color === (d.team ? '#3d9bff' : '#ff4d4d')), 'every dragon in Team Deathmatch is red or blue');
+  for (const c of [T1, T2]) c.ws.close();
+  await wait(150);
+}
 await srv.close();
 const guarded = await startServer({ port: 0, allowedOrigins: 'https://dragoon.vercel.app/, https://dragoon-*.vercel.app' });
 const probe = (origin) => new Promise((res) => {
