@@ -58,6 +58,6 @@ export function decode(msg) {
     bullets: msg.b.map(unpack.bullet),
     mines: msg.m.map(([x, y, owner]) => ({ x, y, owner })),
     adds: msg.pa.map(unpack.pickup), gone: msg.pr,
-    map: msg.mp ?? null, teams: !!msg.tm, broken: msg.wb ?? [], wallHp: Object.fromEntries(msg.wd ?? []), zone: msg.z, point: msg.p, bounty: msg.bo ?? null, boss: msg.bs ? { ...msg.bs, fires: msg.bs.f.map(([x, y, t]) => ({ x, y, t })) } : null, drop: msg.dr ?? null, score: msg.sc, events: msg.ev,
+    map: msg.mp ?? null, teams: !!msg.tm, broken: msg.wb ?? [], wallHp: Object.fromEntries(msg.wd ?? []), zone: msg.z, point: msg.p, bounty: msg.bo ?? null, boss: msg.bs ? { ...msg.bs, fires: (msg.bs.f ?? []).map(([x, y, t]) => ({ x, y, t })) } : null, drop: msg.dr ?? null, score: msg.sc, events: msg.ev,
   };
 }
