@@ -60,12 +60,14 @@ function nearestFoe(s, id, h, max = Infinity) {
   return best && { o: best, head: best.body[0], dd: bd };
 }
 
+const brave = (s, d, cfg) => locked(s, d) || cfg.armor > 0 || d.level >= 4 || d.body.length >= 12;
+
 function pickFoe(s, id, d, h, cfg) {
   if (!cfg.smart) return nearestFoe(s, id, h, cfg.sight);
   const mine = d.body.length, hunt = cfg.lead ? 45 : 30;
   let best, bs = Infinity;
   for (const [oid, o] of Object.entries(s.dragons)) {
-    if (!o.alive || oid === id || truce(s, o, d)) continue;
+    if (!o.alive || oid === id || truce(s, o, d) || (o.boss && !brave(s, d, cfg))) continue;
     const oh = o.body[0], dd = dist(h.x, h.y, oh.x, oh.y), wanted = s.bounty === oid;
     if (dd > (wanted ? hunt : o.boss ? 130 : cfg.sight)) continue;
     const weak = o.boss ? 0 : 1 - oh.hp / oh.max, small = o.boss ? 0 : Math.max(0, mine - o.body.length) / Math.max(mine, 1);
@@ -152,7 +154,8 @@ export function botInput(s, id, bot) {
     const toFoe = Math.atan2(f.y - h.y, f.x - h.x);
     const keep = d.equip === 'breath' ? BREATH_RANGE * 0.8 : d.equip === 'emp' ? EMP_RADIUS * 0.8 : KEEP;
     want = dd > keep ? toFoe : toFoe + bot.side * 1.4;
-    if (pt && dist(f.x, f.y, pt.x, pt.y) > pt.r + 6) want = toPoint(h, pt, bot);
+    const shut = locked(s, d);
+    if (!shut && pt && dist(f.x, f.y, pt.x, pt.y) > pt.r + 6) want = toPoint(h, pt, bot);
     if (cfg.armor && td < cfg.armorRange && h.hp < h.max * cfg.armor) want = d.angle + bot.side * 1;
     const fleeing = cfg.smart && h.hp < h.max * (d.equip === 'repair' && d.scd <= 0 ? 0.2 : 0.3);
     if (fleeing) {
@@ -160,7 +163,7 @@ export function botInput(s, id, bot) {
       want = z ? Math.atan2(Math.sin(away) + Math.sin(Math.atan2(z.ny - h.y, z.nx - h.x)) * 0.6, Math.cos(away) + Math.cos(Math.atan2(z.ny - h.y, z.nx - h.x)) * 0.6) : away;
     }
     const dr = cfg.goal && s.drop;
-    if (!fleeing && dr && dist(h.x, h.y, dr.x, dr.y) < 30 && dd > keep) want = Math.atan2(dr.y - h.y, dr.x - h.x);
+    if (!shut && !fleeing && dr && dist(h.x, h.y, dr.x, dr.y) < 30 && dd > keep) want = Math.atan2(dr.y - h.y, dr.x - h.x);
     bot.hold = Math.random() < cfg.burst;
     const aimed = Math.abs(wrap(d.aim - aim)) < 0.3;
     const sees = !cfg.smart || (lineClear(s, h, tb) && aimed);
@@ -171,7 +174,7 @@ export function botInput(s, id, bot) {
     const p = nearestPickup(s, h, cfg.grab);
     const far = cfg.smart && nearestFoe(s, id, h);
     const dr = cfg.goal && s.drop && dist(h.x, h.y, s.drop.x, s.drop.y) < 45 ? s.drop : null;
-    const lair = cfg.goal && s.boss && dist(h.x, h.y, s.boss.x, s.boss.y) < 130 ? s.boss : null;
+    const lair = cfg.goal && s.boss && brave(s, d, cfg) && dist(h.x, h.y, s.boss.x, s.boss.y) < 130 ? s.boss : null;
     if (p?.type === 'crate') want = Math.atan2(p.y - h.y, p.x - h.x);
     else if (lair) want = Math.atan2(lair.y - h.y, lair.x - h.x);
     else if (dr) want = Math.atan2(dr.y - h.y, dr.x - h.x);
@@ -180,6 +183,8 @@ export function botInput(s, id, bot) {
     else if (far) want = Math.atan2(far.head.y - h.y, far.head.x - h.x);
     else { bot.wander += rand(-0.4, 0.4); want = bot.wander; }
   }
+  const b = s.boss, shy = b?.live && !brave(s, d, cfg) && dist(h.x, h.y, b.x, b.y) < b.r + 6;
+  if (shy) want = Math.atan2(h.y - b.y, h.x - b.x);
   const angle = freeHeading(s, d, locked(s, d) ? want : toSafety(s, h) ?? want, cfg);
   bot.wander = angle;
   bot.out = { angle, aim, aimX, aimY, fire, cast, skill: wantsSkill(s, d, cfg, near) };

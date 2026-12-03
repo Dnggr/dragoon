@@ -1285,5 +1285,42 @@ function duel(l1, l2, n = 60) {
   ok(decode(encode(s, { adds: [], gone: [], events: [], score: null })).map === s.map, 'snapshots carry the map id');
 }
 
+{
+  const s = createState(60, 60, []);
+  const a = addDragon(s, 'a', 'A', '#f00'), b = addDragon(s, 'b', 'B', '#0f0');
+  step(s, { a: { emote: 2 } });
+  ok(s.events.some((e) => e.t === 'emote' && e.id === 'a' && e.i === 2), 'an emote input becomes an emote event');
+  step(s, { a: { emote: 1 } });
+  ok(!s.events.some((e) => e.t === 'emote'), 'emotes are rate limited');
+  step(s, { a: { emote: 9 } });
+  ok(!s.events.some((e) => e.t === 'emote'), 'unknown emotes are ignored');
+  b.body.forEach((seg, i) => { seg.x = 30 - i * 0.8; seg.y = 30; seg.px = seg.x; seg.py = seg.y; });
+  s.bullets.push({ x: 30.6, y: 30, px: 31, py: 30, vx: -0.5, vy: 0, r: 0.15, owner: 'a', kind: 'missile', ttl: 20, life: 20, dmg: 500 });
+  step(s, {});
+  const k = s.events.find((e) => e.t === 'kill');
+  ok(k && k.kid === 'a' && k.w === 'missile' && k.kl === a.body.length && Number.isFinite(k.kv), 'a kill event names the weapon, killer length and level');
+  ok(s.stats.a.dmg >= 150 && s.stats.a.len >= a.body.length, 'round stats count damage dealt and longest length');
+}
+
+{
+  const s = createState(400, 400, []);
+  startZone(s);
+  while (s.zone.phase < BOSS_PHASE || s.zone.stage !== 'wait') { s.zone.t = 1; step(s, {}); }
+  s.zone.t = 1;
+  step(s, {});
+  for (let i = 0; i < BOSS_WARN; i++) step(s, {});
+  const a = addDragon(s, 'a', 'A', '#f00');
+  a.body.forEach((seg, i) => { seg.x = s.boss.x + 3 - i * 0.8; seg.y = s.boss.y + 8; seg.px = seg.x; seg.py = seg.y; });
+  step(s, {});
+  ok(s.boss.in.includes('a'), 'setup: a is locked in');
+  a.body[0].hp = 0;
+  step(s, {});
+  delete s.dragons.a;
+  const back = addDragon(s, 'a', 'A', '#f00');
+  const far = Math.hypot(back.body[0].x - s.boss.x, back.body[0].y - s.boss.y);
+  step(s, {});
+  ok(!s.boss.in.includes('a') && Math.abs(Math.hypot(back.body[0].x - s.boss.x, back.body[0].y - s.boss.y) - far) < 1, 'a respawned dragon is not locked in or pulled into the lair');
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

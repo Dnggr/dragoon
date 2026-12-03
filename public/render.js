@@ -20,6 +20,36 @@ let lastBulk = 1;
 const pan = { x: 0, y: 0 };
 const lastView = { camX: 0, camY: 0, size: 40 };
 
+let follow = null;
+export const setFollow = (id) => { follow = id; };
+export const EMOTE_TEXT = ['GG', 'Help!', 'Boss!', 'LOL'];
+const EMOTE_MS = 2500;
+const bubbles = new Map();
+export function emoteEvents(events) {
+  for (const e of events) if (e.t === 'emote') bubbles.set(e.id, { i: e.i, at: performance.now() });
+}
+
+function drawBubbles(ctx, state, pos, sx, sy, size, now) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.max(13, size * 0.55)}px sans-serif`;
+  for (const [id, b] of bubbles) {
+    const age = now - b.at, d = state.dragons[id];
+    if (age > EMOTE_MS || !d?.alive) { if (age > EMOTE_MS) bubbles.delete(id); continue; }
+    const h = pos(d.body[0]), x = sx(h.x), y = sy(h.y) - size * (1.9 + scaleOf(d)) - Math.min(1, age / 150) * size * 0.3;
+    const text = EMOTE_TEXT[b.i] ?? '', w = ctx.measureText(text).width + size * 0.6, hh = Math.max(20, size * 0.9);
+    ctx.globalAlpha = age > EMOTE_MS - 400 ? (EMOTE_MS - age) / 400 : 1;
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - hh / 2, w, hh, hh / 2);
+    ctx.moveTo(x - size * 0.2, y + hh / 2 - 1); ctx.lineTo(x, y + hh / 2 + size * 0.3); ctx.lineTo(x + size * 0.2, y + hh / 2 - 1);
+    ctx.fill();
+    ctx.fillStyle = d.color;
+    ctx.fillText(text, x, y + 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
 const icons = {};
 for (const name of ['gun', 'rapid', 'shield', 'missile', 'core', 'bot', 'dragon']) {
   const img = new Image();
@@ -493,10 +523,11 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
 
   const pos = (seg) => ({ x: seg.px + (seg.x - seg.px) * alpha, y: seg.py + (seg.y - seg.py) * alpha });
   const me = state.dragons[meId];
+  const killer = !me?.alive && follow ? state.dragons[follow] : null;
   if (me?.alive) {
     cam = pos(me.body[0]);
     lastBulk = bulkOf(me);
-  }
+  } else if (killer?.alive) cam = pos(killer.body[0]);
   zoomW += (Math.min(MAX_VIEW, VIEW_W * (1 + ZOOM_PER_SIZE * (lastBulk - 1))) - zoomW) * 0.1;
   const size = Math.sqrt(W * H) / (zoomW * VIEW_ASPECT);
   const viewW = W / size, viewH = H / size;
@@ -875,5 +906,6 @@ export function draw(ctx, canvas, state, meId, alpha, glowOn, mouse) {
   if (quality > 1) embers(ctx, W, H, size, camX, camY, now);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawBubbles(ctx, state, pos, sx, sy, size, now);
   drawMinimap(ctx, W, H, state, me, quality, cam, { x: camX, y: camY, w: viewW, h: viewH });
 }

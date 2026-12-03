@@ -278,3 +278,15 @@ body:not(.touch) .touch-only, body.touch .keys-only { display: none; }
 #round ol { margin: 0 0 8px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 #round li { display: flex; justify-content: space-between; gap: 24px; padding: 1px 0; }
 #round li.me { font-weight: 700; border-left: 3px solid #ffd24a; padding-left: 5px; margin-left: -8px; }
+
+#killcam { pointer-events: none; position: absolute; top: 24%; left: 50%; transform: translateX(-50%); padding: 10px 22px; text-align: center; background: rgba(40,8,10,0.85); border: 1px solid #e8453c; border-radius: 10px; font-size: 18px; font-weight: 800; text-shadow: 0 1px 2px #000; z-index: 5; }
+#killcam small { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+#emotes { position: absolute; left: 12px; bottom: 44px; display: flex; gap: 6px; z-index: 4; }
+#emotes button { min-width: 0; padding: 5px 9px; font-size: 12px; opacity: 0.75; }
+#emotes button:hover { opacity: 1; }
+body.touch #emotes { left: auto; right: 8px; bottom: auto; top: 40%; flex-direction: column; }
+body.touch #emotes button { padding: 8px 10px; font-size: 13px; }
+#round-stats { color: #e9eef7 !important; font-size: 14px; }
+#round-awards { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#round-awards li { padding: 3px 10px !important; border-radius: 999px !important; background: rgba(255,210,74,0.14) !important; font-size: 13px !important; font-weight: 700 !important; }
+#round-awards li.me { outline: 1px solid #ffd24a; }

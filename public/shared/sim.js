@@ -78,7 +78,7 @@ const BOSS_LEAVE_PHASE = 4;
 const BOSS_SIZE = 2.6;
 const BOSS_SPEED = 0.5;
 const BOSS_LEVEL = 10;
-export const BOSS_HEAD = 1200;
+export const BOSS_HEAD = 900;
 const BOSS_BLOCK = 160;
 const BOSS_NOVA = secs(5);
 const BOSS_NOVA_N = 20;
@@ -209,7 +209,7 @@ function pushOut(s, seg, r) {
 }
 
 export function createState(w = 80, h = 60, walls = [], map = null) {
-  return { tick: 0, w, h, walls, map, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, bounty: null, drop: null, boss: null, events: [] };
+  return { tick: 0, w, h, walls, map, stats: {}, dragons: {}, pickups: [], bullets: [], mines: [], score: {}, zone: null, point: null, bounty: null, drop: null, boss: null, events: [] };
 }
 
 export function addDragon(s, id, name, color, look) {
@@ -230,6 +230,7 @@ export function addDragon(s, id, name, color, look) {
     const crowded = Object.values(s.dragons).some((o) =>
       o.alive && o.body.some((seg) => dist(x, y, seg.x, seg.y) < safe));
     if (crowded) continue;
+    if (s.boss) s.boss.in = s.boss.in.filter((i) => i !== id);
     return (s.dragons[id] = newDragon(id, name, color, look, angle, body));
   }
 }
@@ -238,10 +239,37 @@ function newDragon(id, name, color, look, angle, body) {
   return { id, name, color, alive: true, grind: false, angle, target: angle, aim: angle, aimWant: angle, pt: null, by: null, byAge: 0, burnBy: null, fire: false, cast: false, reload: 0, mcd: 0, shield: 0, sdelay: 0, equip: null, use: false, scd: 0, boost: 0, breath: 0, heal: 0, burn: 0, emp: 0, acd: 0, frags: 0, level: 0, look, body };
 }
 
+const nearLair = (s, x, y, pad) => !!s.boss && dist(x, y, s.boss.x, s.boss.y) < s.boss.r + pad;
 export const locked = (s, d) => !!s.boss?.live && s.boss.in.includes(d.id);
+export const safeInLair = (s, x, y) => !!s.boss?.live && dist(x, y, s.boss.x, s.boss.y) < s.boss.r;
 const inLair = (s, d) => !!s.boss?.live && !d.boss && d.alive && d.body.length > 0 && dist(d.body[0].x, d.body[0].y, s.boss.x, s.boss.y) < s.boss.r;
 export const truce = (s, a, b) => !!a && !!b && a !== b && !a.boss && !b.boss && (inLair(s, a) || inLair(s, b));
 let world = null;
+export const EMOTES = 4;
+const EMOTE_GAP = secs(1.5);
+const TAUNT_CHANCE = 0.3;
+const statOf = (s, id) => (s.stats[id] ??= { dmg: 0, len: 0, cuts: 0, boss: 0 });
+function emote(s, d, i) {
+  if (s.tick - (d.emoteAt ?? -EMOTE_GAP) < EMOTE_GAP) return;
+  d.emoteAt = s.tick;
+  s.events.push({ t: 'emote', id: d.id, i });
+}
+
+function awards(s) {
+  const rows = Object.entries(s.stats).filter(([id]) => s.dragons[id] && !s.dragons[id].boss);
+  const best = (label, val, min) => {
+    const top = rows.map(([id, t]) => [id, val(id, t)]).filter(([, v]) => v >= min).sort((a, b) => b[1] - a[1])[0];
+    return top && { a: label, id: top[0], n: s.dragons[top[0]].name, c: s.dragons[top[0]].color, v: Math.round(top[1]) };
+  };
+  const sc = (id) => s.score[id] ?? { kills: 0, deaths: 0 };
+  return [
+    best('Destroyer', (id, t) => t.dmg, 50),
+    best('Boss Slayer', (id, t) => t.boss, 20),
+    best('Titan', (id, t) => t.len, 8),
+    best('Butcher', (id, t) => t.cuts, 5),
+    best('Survivor', (id) => sc(id).kills * 2 - sc(id).deaths * 3, 1),
+  ].filter(Boolean);
+}
 
 function planBoss(s) {
   const z = s.zone;
@@ -250,6 +278,7 @@ function planBoss(s) {
     if (x < BOSS_LAIR || y < BOSS_LAIR || x > s.w - BOSS_LAIR || y > s.h - BOSS_LAIR || hitsWall(s, x, y, 5)) continue;
     s.boss = { x, y, r: BOSS_LAIR, t: BOSS_WARN, live: false, hp: BOSS_HEAD, max: BOSS_HEAD, dmg: {}, in: [], nova: BOSS_NOVA, volley: BOSS_VOLLEY };
     s.events.push({ t: 'bosswarn', x, y });
+    if (s.point && !s.point.crown && !s.point.wait && nearLair(s, s.point.x, s.point.y, POINT_R)) placePoint(s);
     return;
   }
 }
@@ -357,6 +386,8 @@ export function step(s, inputs = {}) {
     const inp = inputs[id] || {};
     if (Number.isFinite(inp.angle)) d.target = inp.angle;
     if (Number.isFinite(inp.aim)) d.aimWant = inp.aim;
+    if (Number.isInteger(inp.emote) && inp.emote >= 0 && inp.emote < EMOTES) emote(s, d, inp.emote);
+    if (s.stats && !d.boss) { const t = statOf(s, id); if (d.body.length > t.len) t.len = d.body.length; }
     if (Number.isFinite(inp.aimX) && Number.isFinite(inp.aimY)) d.pt = { x: inp.aimX, y: inp.aimY };
     else if (Number.isFinite(inp.aim)) d.pt = null;
     if (d.pt && dist(d.pt.x, d.pt.y, d.body[0].x, d.body[0].y) > 0.2) d.aimWant = Math.atan2(d.pt.y - d.body[0].y, d.pt.x - d.body[0].x);
@@ -442,16 +473,18 @@ export function hitDragon(s, b) {
 
 function strike(s, b, { o, seg, t }) {
   const x = b.px + (b.x - b.px) * t, y = b.py + (b.y - b.py) * t, shielded = seg === o.body[0] && o.shield > 0 && !o.emp;
-  hurt(o, seg, b.dmg, b.owner);
+  hurt(o, seg, b.dmg, b.owner, b.kind);
   const e = { t: b.kind === 'missile' ? 'boom' : 'hit', x, y, a: Math.atan2(b.vy, b.vx), c: o.color, shield: shielded, dmg: b.dmg, id: o.id, by: b.owner };
   s.events.push(e);
 }
 
-function hurt(d, seg, amount, by) {
+function hurt(d, seg, amount, by, what) {
   if (by && world && truce(world, d, world.dragons[by])) return;
   if (d.boss && by && world?.boss) world.boss.dmg[by] = (world.boss.dmg[by] ?? 0) + amount;
+  if (by && by !== d.id && world?.stats) { const t = statOf(world, by); if (d.boss) t.boss += amount; else t.dmg += amount; }
   d.sdelay = SHIELD_DELAY;
-  if (by) { d.by = by; d.byAge = 0; }
+  if (what) d.hit = what;
+  if (by) { d.by = by; d.byAge = 0; d.byWhat = what; }
   if (seg === d.body[0] && !d.emp) {
     const soak = Math.min(d.shield, amount);
     d.shield -= soak;
@@ -492,7 +525,7 @@ function flame(s, id, d) {
       if (dd < bd && Math.abs(angleDiff(d.aim, Math.atan2(seg.y - h.y, seg.x - h.x))) < BREATH_HALF && clear(s, h.x, h.y, seg.x, seg.y)) { bd = dd; best = seg; }
     }
     if (!best) continue;
-    hurt(o, best, dmg, id);
+    hurt(o, best, dmg, id, 'breath');
     o.burn = BURN_TICKS;
     o.burnBy = id;
   }
@@ -520,10 +553,10 @@ function tickMines(s) {
   s.mines = s.mines.filter((m) => {
     if (--m.ttl <= 0) return false;
     for (const [id, o] of Object.entries(s.dragons)) {
-      if (!o.alive || id === m.owner) continue;
+      if (!o.alive || id === m.owner || truce(s, o, s.dragons[m.owner])) continue;
       const k = hitK(o), seg = o.body.find((b, i) => dist(b.x, b.y, m.x, m.y) < MINE_R + (i ? SEG_R : HEAD_R) * k);
       if (!seg) continue;
-      hurt(o, seg, m.dmg, m.owner);
+      hurt(o, seg, m.dmg, m.owner, 'mine');
       s.events.push({ t: 'boom', x: m.x, y: m.y, c: o.color });
       return false;
     }
@@ -547,7 +580,8 @@ function nextCircle(s, z) {
     [x, y] = inDisc(z.x, z.y, z.r - nr);
     x = Math.min(Math.max(x, m), s.w - m);
     y = Math.min(Math.max(y, m), s.h - m);
-    if (s.boss && i < 25 && dist(x, y, s.boss.x, s.boss.y) > nr - s.boss.r * 0.5) continue;
+    const bd = s.boss ? dist(x, y, s.boss.x, s.boss.y) : 0;
+    if (s.boss && i < 25 && (bd > nr + s.boss.r * 0.3 || bd < s.boss.r * 0.6)) continue;
     if (!hitsWall(s, x, y, 3)) break;
   }
   Object.assign(z, { nx: x, ny: y, nr, stage: 'wait', t: ph.wait, len: ph.wait });
@@ -590,7 +624,8 @@ function endRound(s, win, crowned) {
   const board = rows.slice(0, 5).map((r) => ({ id: r.d.id, n: r.d.name, c: r.d.color, k: r.kills, d: r.deaths, cr: Math.floor(((ct[r.d.id] ?? 0) * TICK_MS) / 1000) }));
   Object.assign(s.zone, { stage: 'over', t: ROUND_PAUSE, len: ROUND_PAUSE, dps: 0 });
   if (s.point) Object.assign(s.point, { owner: null, n: 0 });
-  s.events.push({ t: 'round', n: s.round ?? 1, win: board[0]?.id, board, crown: crowned });
+  const me = Object.fromEntries(Object.entries(s.stats).map(([id, t]) => [id, [Math.round(t.dmg), t.len, t.cuts, Math.round(t.boss), Math.floor(((ct[id] ?? 0) * TICK_MS) / 1000)]]));
+  s.events.push({ t: 'round', n: s.round ?? 1, win: board[0]?.id, board, crown: crowned, aw: awards(s), st: me });
 }
 
 function crownOn(s) {
@@ -625,7 +660,7 @@ export const ranking = (s) => Object.values(s.dragons)
 export function newRound(s) {
   const old = Object.values(s.dragons);
   if (s.map) { const m = pickMap(s.map); Object.assign(s, { map: m.id, walls: m.walls }); }
-  Object.assign(s, { dragons: {}, pickups: [], bullets: [], mines: [], score: {}, bounty: null, drop: null, boss: null, round: (s.round ?? 1) + 1 });
+  Object.assign(s, { dragons: {}, pickups: [], bullets: [], mines: [], score: {}, bounty: null, drop: null, boss: null, stats: {}, round: (s.round ?? 1) + 1 });
   startZone(s);
   if (s.point) startObjective(s);
   for (const o of old) {
@@ -639,7 +674,7 @@ export function newRound(s) {
 function storm(s, d) {
   if (d.boss || inLair(s, d)) return;
   const z = s.zone, h = d.body[0];
-  if (z && z.dps && !inZone(s, h.x, h.y)) hurt(d, h, z.dps * DT);
+  if (z && z.dps && !inZone(s, h.x, h.y)) hurt(d, h, z.dps * DT, undefined, 'storm');
 }
 
 export function startObjective(s) {
@@ -650,8 +685,8 @@ export function startObjective(s) {
 function placePoint(s) {
   const pt = s.point, z = s.zone;
   for (let i = 0; i < 120; i++) {
-    const [x, y] = z ? inDisc(z.nx, z.ny, z.nr * 0.6) : [rand(15, s.w - 15), rand(15, s.h - 15)];
-    if (hitsWall(s, x, y, i < 60 ? POINT_R : 1.5)) continue;
+    const [x, y] = z ? inDisc(z.nx, z.ny, z.nr * (i < 40 ? 0.6 : 0.9)) : [rand(15, s.w - 15), rand(15, s.h - 15)];
+    if (hitsWall(s, x, y, i < 60 ? POINT_R : 1.5) || (i < 100 && nearLair(s, x, y, POINT_R))) continue;
     Object.assign(pt, { x, y, owner: null, p: 0, n: 0, wait: 0 });
     s.events.push({ t: 'point', x, y });
     return;
@@ -682,7 +717,7 @@ function planDrop(s) {
   const z = s.zone;
   for (let i = 0; i < 60; i++) {
     const [x, y] = inDisc(z.nx, z.ny, z.nr * 0.6);
-    if (x < 2 || y < 2 || x > s.w - 2 || y > s.h - 2 || hitsWall(s, x, y, 1.5)) continue;
+    if (x < 2 || y < 2 || x > s.w - 2 || y > s.h - 2 || hitsWall(s, x, y, 1.5) || (i < 50 && nearLair(s, x, y, 3))) continue;
     s.drop = { x, y, t: DROP_WARN };
     s.events.push({ t: 'drop', x, y });
     return;
@@ -732,7 +767,7 @@ function grantSkill(d) {
 
 function status(d) {
   d.byAge++;
-  if (d.burn > 0) { d.burn--; hurt(d, d.body[0], BURN_DPS * DT, d.burnBy); }
+  if (d.burn > 0) { d.burn--; hurt(d, d.body[0], BURN_DPS * DT, d.burnBy, 'burn'); }
   if (d.emp > 0) d.emp--;
 }
 
@@ -830,7 +865,7 @@ function moveDragon(s, d) {
   if (locked(s, d)) keepIn(s.boss, head, HEAD_R * 1.5);
   d.grind = pushOut(s, head, HEAD_WALL_R * scaleOf(d)) > 0.01;
   if (d.grind && !d.boss) {
-    hurt(d, head, GRIND_DPS * DT);
+    hurt(d, head, GRIND_DPS * DT, undefined, 'wall');
     s.events.push({ t: 'grind', x: head.x, y: head.y, a: d.angle, c: d.color });
   }
   const gap = SPACING * scaleOf(d);
@@ -874,7 +909,7 @@ function bump(s, list) {
         const push = (need - d) / 2, nx = dx / d, ny = dy / d, wa = A.boss ? 0 : B.boss ? 2 : 1, wb = B.boss ? 0 : A.boss ? 2 : 1;
         shove(A, p, i, -nx * push * wa, -ny * push * wa);
         shove(B, q, j, nx * push * wb, ny * push * wb);
-        for (const [dr, seg, other] of [[A, p, B], [B, q, A]]) if (!hurt1.has(seg)) { hurt1.add(seg); hurt(dr, seg, BUMP_DPS * DT * (other.boss ? BOSS_BUMP : 1), other.id); }
+        for (const [dr, seg, other] of [[A, p, B], [B, q, A]]) if (!hurt1.has(seg)) { hurt1.add(seg); hurt(dr, seg, BUMP_DPS * DT * (other.boss ? BOSS_BUMP : 1), other.id, 'bump'); }
         if (!i) A.grind = true;
         if (!j) B.grind = true;
         if (!told) { told = true; s.events.push({ t: 'bump', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.atan2(dy, dx), c: A.color, c2: B.color }); }
@@ -904,7 +939,7 @@ function scatter(s, d) {
   const vs = sc(d.id), lost = vs.streak ?? 0, wanted = s.bounty === d.id;
   vs.deaths++;
   vs.streak = 0;
-  const e = { t: 'kill', kid: by?.id, k: by?.name, kc: by?.color, vid: d.id, v: d.name, vc: d.color, lost };
+  const e = { t: 'kill', kid: by?.id, k: by?.name, kc: by?.color, vid: d.id, v: d.name, vc: d.color, lost, w: by ? d.byWhat : d.hit, kl: by?.body.length, kv: by?.level };
   if (by) {
     const ks = sc(by.id);
     ks.kills++;
@@ -917,6 +952,7 @@ function scatter(s, d) {
   }
   if (wanted) s.bounty = null;
   s.events.push(e);
+  if (by?.bot && !by.boss && Math.random() < TAUNT_CHANCE) emote(s, by, Math.random() < 0.5 ? 0 : 3);
   s.events.push({ t: 'death', x: d.body[0].x, y: d.body[0].y, c: d.color, k: scaleOf(d) });
   drop(s, d, d.body, Math.floor(d.frags / 2) + (wanted ? BOUNTY_SHARDS : 0));
   if (wanted) for (let i = 0; i < BOUNTY_ORBS; i++) { const [x, y] = inDisc(d.body[0].x, d.body[0].y, 1.5); s.pickups.push({ x, y, type: pick(TYPES), color: '#ffd24a' }); }
@@ -929,6 +965,7 @@ function cutDead(s, d) {
   if (i < 0) return;
   const by = d.by && d.byAge <= KILL_CREDIT && d.by !== d.id ? d.by : undefined;
   s.events.push({ t: 'cut', x: d.body[i].x, y: d.body[i].y, c: d.color, k: scaleOf(d), n: d.body.length - i, by });
+  if (by && s.stats) statOf(s, by).cuts += d.body.length - i;
   drop(s, d, d.body.slice(i));
   d.body.length = i;
   d.shield = Math.min(d.shield, statsOf(d).shieldMax);

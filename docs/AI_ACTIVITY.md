@@ -466,3 +466,13 @@ Measured (headless Chromium, 1280x720, CPU slowed 4x, Practice with bots): Class
 Changed: `public/render.js` bakes each texture once per map into a small canvas (`bakedTile`: floor darkened by the theme's `dim`, wall texture blended over the wall color) and draws it with plain `drawImage` tiles (`tileRect`). No canvas patterns and no full-screen translucent fills remain.
 Testing done: every map at quality 1 and 2, three runs each: 60 fps (was 6 to 30, very uneven); a volcano screenshot checked by eye (same look, seams invisible); all test suites pass.
 NOT tested: a real phone.
+
+## 2026-12-03: Session 37 (bug hunt, kill cam, emotes, match stats)
+User asked: find bugs and add features. Picked: kill cam + killer info, emotes/quick chat, match stats screen; only strong bots enter the lair.
+Bugs found and fixed (`sim.js` unless noted):
+- Lair 40 + "circles keep the lair inside" made circles 3-4 sit almost fully inside the lair, forcing lock-in. Circles now touch the lair but their centre stays out of it; the point (`placePoint`, re-placed on the boss warning) and supply drops (`planDrop`) avoid it. Simulated 10 rounds: safe ground outside the lair in 100% of samples.
+- Respawn while locked in (Practice pauses ticks while dead, so the dead id stayed in `s.boss.in`): the new dragon was pulled 72 units into the lair. `addDragon` clears the id from the lock list. Test added. (found by a review subagent)
+- Point re-placed on the boss warning skipped its capture cooldown; mines exploded for no damage under the truce; HUD showed STORM inside the storm-safe lair (`main.js`, new `safeInLair`); locked bots chased the point/drop and ground the lair edge (`bot.js`).
+Changed: `bot.js brave()` (only Hard / level 4+ / 12+ blocks enter, others steer out); `BOSS_HEAD` 1200 -> 900 (bots-only kill rate ~50% after the bot change, 3/10 before). Features: see ARCHITECTURE Session 37 and GAME_DESIGN "Session 37 additions"; `server.js` forwards emotes; `index.html` killcam, emote bar, round stats/awards; `style.css`.
+Testing done: all suites pass 3 runs in a row; new tests (emote event, rate limit, bad id, kill event cause/length/level, stats, respawn lock); headless screenshots of the emote buttons and bubble.
+NOT tested: the kill cam banner and the round stats panel in a browser (needs a death / a full round); online (needs the Render deploy).

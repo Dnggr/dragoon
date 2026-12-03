@@ -1,10 +1,10 @@
-import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS, CROWN_TICKS } from './shared/sim.js';
+import { createState, addDragon, step, startZone, startObjective, inZone, capOf, ranking, ROUND_PAUSE, ZONE_PHASES, FRAGS_PER_LEVEL, MAX_FRAGS, POINT_TICKS, scaleOf, damageMult, statsOf, hasCore, SKILL_CD, MAX_GUNS, MAX_MISSILES, MAX_RAPID, MAX_MINES, MISSILE_CD, BOOST_TICKS, BOOST_MULT, REPAIR_HP, REPAIR_TICKS, BREATH_TICKS, BREATH_RANGE, BREATH_DPS, BURN_DPS, BURN_TICKS, EMP_RADIUS, EMP_TICKS, MINE_DMG, TICK_MS, WEAPONS, CROWN_TICKS, safeInLair } from './shared/sim.js';
 import { newBot, botInput, BOT_NAMES, BOT_COLORS } from './shared/bot.js';
 import { pickMap, mapOf } from './shared/map.js';
 import { topUp } from './shared/loot.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createInput } from './input.js';
-import { draw, resize, toWorld, drawLookPreview, drawThumb, onSpriteLoad, getQuality, setQuality } from './render.js';
+import { draw, resize, setFollow, emoteEvents, toWorld, drawLookPreview, drawThumb, onSpriteLoad, getQuality, setQuality } from './render.js';
 import { loadLooks, itemsOf, cleanLook, randomLook } from './looks.js';
 import { addEvents, clearFx } from './effects.js';
 import { connect, createBuffer, serverUrl } from './net.js';
@@ -41,6 +41,10 @@ const settings = loadSettings();
 const input = createInput(() => !screens.game.hidden);
 
 let state, dead, last, acc, raf;
+let killCam = null, pendingEmote = null;
+const KILLCAM_MS = 2800;
+const CAUSE = { basic: 'guns', missile: 'missiles', auto: 'tail guns', breath: 'fire breath', burn: 'burns', mine: 'a mine', bump: 'a body slam' };
+const camOn = (now) => !!killCam && now < killCam.until;
 let bots = [];
 
 function show(name) {
@@ -118,6 +122,7 @@ const feedNote = (text, color) => feedLine([name(text, color)], 'kill note');
 function onEvents(events) {
   track(events, ME);
   addEvents(events);
+  emoteEvents(events);
   events.forEach(feedEvent);
   hypeEvents(events, ME, feedNote);
 }
@@ -126,6 +131,8 @@ function spawnMe() {
   addDragon(state, ME, settings.name, settings.color, myLook());
   input.reset();
   dead = false;
+  killCam = null;
+  $('killcam').hidden = true;
   $('dead').hidden = true;
 }
 
@@ -189,7 +196,8 @@ function aimInput(me) {
 function tick() {
   if (!state.dragons[ME]) { spawnMe(); if (!state.dragons[ME]) return; }
   topUp(state);
-  const inputs = { [ME]: { angle: input.angle(), ...aimInput(state.dragons[ME]), fire: input.firing(), cast: input.casting(), skill: input.skilling() } };
+  const inputs = { [ME]: { angle: input.angle(), ...aimInput(state.dragons[ME]), fire: input.firing(), cast: input.casting(), skill: input.skilling(), emote: pendingEmote } };
+  pendingEmote = null;
   bots.forEach((b, i) => {
     const d = state.dragons[b.id];
     if (!d || (!d.alive && ++b.wait > BOT_RESPAWN)) spawnBot(b, i);
@@ -197,10 +205,7 @@ function tick() {
   });
   step(state, inputs);
   onEvents(state.events);
-  if (!state.dragons[ME].alive) {
-    dead = true;
-    $('dead').hidden = false;
-  }
+  if (!state.dragons[ME].alive) dead = true;
 }
 
 const FEED_MAX = 5;
@@ -215,11 +220,28 @@ function feedLine(parts, cls) {
 const feedIcon = (n) => Object.assign(document.createElement('img'), { src: `assets/icons/${n}.svg`, alt: '', className: 'feed-icon' });
 const name = (text, color) => Object.assign(document.createElement('b'), { textContent: text, style: `color:${color}` });
 function feedEvent(e) {
+  if (e.t === 'kill' && e.vid === ME) startKillCam(e);
   if (e.t === 'kill') feedLine(e.k ? [name(e.k, e.kc), feedIcon('gun'), name(e.v, e.vc)] : [feedIcon('core'), name(e.v, e.vc), ' crashed'], e.kid === ME || e.vid === ME ? 'kill mine' : 'kill');
   else if (e.t === 'capture') feedLine([name(e.k, e.c), ` captured the point${e.skill ? ` and got ${SKILL_UI[e.skill].name}` : ''}`], e.id === ME ? 'kill mine' : 'kill');
   else if (e.t === 'round') showRound(e);
   else if (e.t === 'zone') { if (e.reset) { hideRound(); resetRoundXp(); } feedLine([e.reset ? 'New round: the zone is back' : 'The zone is closing'], 'kill note'); }
   else if (e.t === 'point') feedLine(['The control point moved'], 'kill note');
+}
+
+function startKillCam(e) {
+  killCam = { until: performance.now() + KILLCAM_MS };
+  setFollow(e.kid ?? null);
+  const how = CAUSE[e.w];
+  const top = e.k ? ['Killed by ', name(e.k, e.kc)] : [e.w === 'storm' ? 'The storm got you' : e.w === 'wall' ? 'You crashed into a wall' : 'You died'];
+  const el = $('killcam'), sub = document.createElement('small');
+  el.replaceChildren(...top, sub);
+  sub.textContent = e.k ? [how && `with ${how}`, e.kl && `length ${e.kl}`, Number.isFinite(e.kv) && `level ${e.kv}`].filter(Boolean).join('  ·  ') : 'watch the storm ring and the walls';
+  el.hidden = false;
+}
+
+function sendEmote(i) {
+  if (conn) conn.send({ t: 'emote', i });
+  else pendingEmote = i;
 }
 
 let roundTimer = 0;
@@ -236,6 +258,14 @@ function showRound(e) {
   }));
   const place = e.board.findIndex((r) => r.id === ME);
   $('round-me').textContent = place < 0 ? '' : `Your place: #${place + 1}`;
+  const st = e.st?.[ME];
+  $('round-stats').textContent = st ? `Damage ${st[0]}  ·  Longest ${st[1]}  ·  Blocks cut ${st[2]}${st[3] ? `  ·  Boss damage ${st[3]}` : ''}${st[4] ? `  ·  Crown ${st[4]} s` : ''}` : '';
+  $('round-awards').replaceChildren(...(e.aw ?? []).map((a) => {
+    const li = document.createElement('li');
+    li.className = a.id === ME ? 'me' : '';
+    li.append(`${a.a}: `, name(a.n, a.c), ` ${a.v}`);
+    return li;
+  }));
   const lv = levelInfo();
   $('round-xp').textContent = `+${roundXp()} XP this round  ·  Account level ${lv.level} (${lv.into}/${lv.need})`;
   $('round-next').textContent = `Next round in ${Math.round((ROUND_PAUSE * TICK_MS) / 1000)} s: everybody starts again at level 0`;
@@ -306,7 +336,7 @@ function zoneBar(me) {
   } else if (pt) parts.push(pt.wait > 0 ? 'Point: captured, moving soon' : `Point: ${pt.owner ? `${state.dragons[pt.owner]?.name ?? '?'} ${Math.round((100 * pt.p) / POINT_TICKS)}%` : 'free'}${pt.n > 1 ? ' (contested)' : ''}`);
   $('zone').hidden = !parts.length;
   put($('zone'), 'text', parts.join('   |   '));
-  const storm = me.alive && !inZone(state, me.body[0].x, me.body[0].y) && !!z?.dps;
+  const storm = me.alive && !inZone(state, me.body[0].x, me.body[0].y) && !safeInLair(state, me.body[0].x, me.body[0].y) && !!z?.dps;
   $('game').classList.toggle('in-storm', storm);
   setIntensity(!z || z.stage === 'over' ? 1 : z.phase === 0 && z.stage === 'wait' ? 0 : storm || z.phase >= 3 || state.boss?.live ? 2 : 1);
   const b = state.boss, bar = $('boss-bar');
@@ -339,8 +369,8 @@ function frame(now) {
   } else {
     acc += Math.min(now - last, 250);
     last = now;
-    while (acc >= TICK_MS && !dead) { tick(); acc -= TICK_MS; }
-    if (dead) acc = 0;
+    while (acc >= TICK_MS && (!dead || camOn(now))) { tick(); acc -= TICK_MS; }
+    if (dead && !camOn(now)) acc = 0;
     alpha = acc / TICK_MS;
   }
   const me = state?.dragons[ME];
@@ -348,7 +378,8 @@ function frame(now) {
   draw(ctx, canvas, state, ME, alpha, settings.glow, input.mouse());
   if (me.alive) track([], ME, me.level);
   if (conn) sendInput(false, now);
-  if (conn) $('dead').hidden = me.alive;
+  $('dead').hidden = me.alive || camOn(now);
+  if (killCam && !camOn(now)) { killCam = null; $('killcam').hidden = true; setFollow(null); }
   hud(me);
   weaponBar(me);
   zoneBar(me);
@@ -367,7 +398,7 @@ function hud(me) {
   if (st?.shieldMax) { bar('hud-sh-fill', me.shield / st.shieldMax); put($('hud-sh'), 'text', `${Math.ceil(me.shield)} / ${st.shieldMax}`); }
   const frags = me.frags ?? 0;
   bar('hud-xp-fill', frags >= MAX_FRAGS ? 1 : (frags % FRAGS_PER_LEVEL) / FRAGS_PER_LEVEL);
-  const storm = me.alive && state.zone?.dps && !inZone(state, head.x, head.y);
+  const storm = me.alive && state.zone?.dps && !inZone(state, head.x, head.y) && !safeInLair(state, head.x, head.y);
   const flags = me.alive ? [me.burn > 0 && 'BURNING', me.emp > 0 && 'EMP', storm && `STORM -${state.zone.dps}/s`].filter(Boolean) : [];
   put($('hud-stats'), 'text', me.alive
     ? [`DMG x${damageMult(me).toFixed(2)}`, `SIZE x${scaleOf(me).toFixed(2)}`, `LEN ${me.body.length}`, TOUCH ? '' : `CAP ${capOf('gun', me.level)}/${capOf('rapid', me.level)}/${capOf('missile', me.level)}/${capOf('shield', me.level)}`, ...flags].filter(Boolean).join('  ·  ')
@@ -507,9 +538,12 @@ window.addEventListener('keydown', (e) => {
   if (screens.game.hidden || e.target.tagName === 'INPUT') return;
   if (e.code === 'KeyM') toggleSound();
   if (e.code === 'KeyN') toggleMusic();
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+  if (n >= 0) sendEmote(n);
 });
 muteLabel();
 $('btn-practice').addEventListener('click', startPractice);
+for (const b of document.querySelectorAll('#emotes button')) b.addEventListener('click', (ev) => { ev.currentTarget.blur(); sendEmote(Number(b.dataset.e)); });
 $('btn-respawn').addEventListener('click', () => (conn ? conn.send({ t: 'respawn' }) : spawnMe()));
 $('btn-menu').addEventListener('click', leave);
 $('btn-leave').addEventListener('click', leave);

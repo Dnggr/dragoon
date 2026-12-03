@@ -178,6 +178,7 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
     } else if (!c.room) return;
     else if (m.t === 'start' && c.room.host === c.id && !c.room.state) startMatch(c.room, m.battle !== false);
     else if (m.t === 'input') { c.input = cleanInput(m); c.last = now; }
+    else if (m.t === 'emote' && Number.isInteger(m.i)) c.emote = m.i;
     else if (m.t === 'respawn' && c.room.state?.dragons[c.id]?.alive === false) c.spawn = true;
     else if (m.t === 'leave') leave(c);
   }
@@ -204,7 +205,11 @@ export function startServer({ port = 8080, allowedOrigins = process.env.ALLOWED_
       if (!s.dragons[c.id]) c.spawn = true;
       if (c.spawn && addDragon(s, c.id, c.name, c.color, c.look)) c.spawn = false;
     }
-    const inputs = Object.fromEntries([...room.clients.values()].map((c) => [c.id, now - c.last > IDLE_MS ? IDLE : c.input]));
+    const inputs = Object.fromEntries([...room.clients.values()].map((c) => {
+      const inp = now - c.last > IDLE_MS ? IDLE : c.input, e = c.emote;
+      c.emote = null;
+      return [c.id, Number.isInteger(e) ? { ...inp, emote: e } : inp];
+    }));
     for (const b of room.bots ?? []) {
       const d = s.dragons[b.id];
       if (!d || (!d.alive && ++b.wait > BOT_RESPAWN)) {

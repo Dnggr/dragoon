@@ -213,6 +213,13 @@ Done when: at least 3 distinct builds are viable.
 - [ ] User playtest: lair size, lock-in feel, each map's look and layout, phone performance with textures
 - [ ] Render deploy needed for online (old server sends no map id: clients fall back to Classic)
 
+### Session 37: bug hunt + kill cam, emotes, match stats
+- [x] Fixed: respawn while locked in teleported you back into the lair; circles swallowed by the lair (forced lock-in); point/drops in the lair; point cooldown skipped; storm HUD inside the lair; mines wasted under truce; locked bots grinding the edge
+- [x] Only strong bots enter the lair; boss head 900 HP
+- [x] Kill cam + killer info, emotes (1-4 / buttons, bot taunts), round stats + awards
+- [ ] User playtest: kill cam length, emote button spot on phones, awards
+- [ ] Render deploy for online emotes, kill info, stats
+
 ### Phase 8: Match flow
 - [x] Win condition (Session 21, different rule: the round ends when the last circle has held, the top of the standing wins; "last alive" cannot happen because dragons respawn), results panel, automatic next round, back to the menu with Leave
 - [ ] Rematch button / vote (parked: rounds start by themselves)
